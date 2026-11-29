@@ -17,6 +17,7 @@ import {
 import { User } from '../types';
 import { getPanelByCode, getPanelById } from './panelService';
 import { getSavedPatientDetails } from '../utils/patientSearchDetails';
+import { queryClient, queryKeys } from '../queryClient';
 
 /**
  * Live Patient Registry service. This Super Admin screen is the
@@ -184,6 +185,13 @@ function toPatientFromSelfPay(raw: Record<string, any>): Patient {
 let cachedPatients: Patient[] = [];
 
 export async function fetchPatients(): Promise<Patient[]> {
+  // Serve from TanStack Query cache when fresh (avoids duplicate fetch on tab switch)
+  const cached = queryClient.getQueryData<Patient[]>(queryKeys.patients.all());
+  if (cached && cached.length > 0) {
+    cachedPatients = cached;
+    return cached;
+  }
+
   const [panelRes, selfPayRes] = await Promise.all([
     apiClient.get<{ data: Record<string, any>[] }>('/patients/panel', { params: { pageSize: 200 } }),
     apiClient.get<{ data: Record<string, any>[] }>('/patients/encounters'),
@@ -193,6 +201,7 @@ export async function fetchPatients(): Promise<Patient[]> {
   const selfPayPatients = selfPayRes.data.data.map((raw) => toPatientFromSelfPay(raw));
 
   cachedPatients = [...panelPatients, ...selfPayPatients];
+  queryClient.setQueryData(queryKeys.patients.all(), cachedPatients);
   return cachedPatients;
 }
 
@@ -251,12 +260,12 @@ export interface PanelPatientSearchResult {
  * Lets New Admission reuse an existing panel patient instead of always
  * inline-registering a brand-new record for the same real person.
  */
-export async function searchPanelPatients(query: string = '', panelId?: string): Promise<PanelPatientSearchResult[]> {
+export async function searchPanelPatients(query: string = '', panelId?: string, signal?: AbortSignal): Promise<PanelPatientSearchResult[]> {
   const trimmed = query.trim();
   const params: Record<string, any> = { pageSize: 25 };
   if (trimmed) params.search = trimmed;
   if (panelId) params.corporatePanelId = panelId;
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/patients/panel', { params });
+  const res = await apiClient.get<{ data: Record<string, any>[] }>('/patients/panel', { params, signal });
   return res.data.data.map((raw) => ({
     id: raw.id,
     fullName: raw.fullName,
@@ -281,11 +290,11 @@ export async function searchPanelPatients(query: string = '', panelId?: string):
 /**
  * Live search of Self-Pay encounters by name/MR#/CNIC/phone — backed by `GET /patients/encounters`.
  */
-export async function searchSelfPayPatients(query: string = ''): Promise<PanelPatientSearchResult[]> {
+export async function searchSelfPayPatients(query: string = '', signal?: AbortSignal): Promise<PanelPatientSearchResult[]> {
   const trimmed = query.trim();
   const params: Record<string, any> = {};
   if (trimmed) params.search = trimmed;
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/patients/encounters', { params });
+  const res = await apiClient.get<{ data: Record<string, any>[] }>('/patients/encounters', { params, signal });
   return (res.data?.data || []).map((raw) => ({
     id: raw.id,
     fullName: raw.fullName,
@@ -310,19 +319,20 @@ export async function searchPatientsUnified(
   query: string = '',
   mode: 'PANEL' | 'SELF_PAY' | 'ALL' = 'ALL',
   panelId?: string,
+  signal?: AbortSignal,
 ): Promise<PanelPatientSearchResult[]> {
   const trimmed = query.trim();
   if (!trimmed) {
-    if (mode === 'PANEL') return searchPanelPatients('', panelId);
+    if (mode === 'PANEL') return searchPanelPatients('', panelId, signal);
     return [];
   }
 
-  if (mode === 'PANEL') return searchPanelPatients(trimmed, panelId);
-  if (mode === 'SELF_PAY') return searchSelfPayPatients(trimmed);
+  if (mode === 'PANEL') return searchPanelPatients(trimmed, panelId, signal);
+  if (mode === 'SELF_PAY') return searchSelfPayPatients(trimmed, signal);
 
   const [panelResults, selfPayResults] = await Promise.all([
-    searchPanelPatients(trimmed, panelId).catch(() => []),
-    searchSelfPayPatients(trimmed).catch(() => []),
+    searchPanelPatients(trimmed, panelId, signal).catch(() => []),
+    searchSelfPayPatients(trimmed, signal).catch(() => []),
   ]);
 
   const seen = new Set<string>();

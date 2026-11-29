@@ -1,4 +1,5 @@
 import apiClient from './apiClient';
+import { queryClient, queryKeys } from '../queryClient';
 import type {
   DateFilterPreset,
   KPICardItem,
@@ -138,7 +139,7 @@ export interface ResolvedDashboardState {
   recentTransactions: RecentTransactionItem[];
 }
 
-// In-memory cache for fast tab-switching
+// Legacy in-memory cache (kept for backwards-compat getCachedDashboard getter)
 let cachedDashboard: ResolvedDashboardState | null = null;
 
 function generateHourlyTrend(totalPatients: number) {
@@ -174,6 +175,11 @@ export const dashboardService = {
     fromDate?: string,
     toDate?: string,
   ): Promise<ResolvedDashboardState> {
+    const cacheKey = queryKeys.dashboard.superAdmin(preset, fromDate, toDate);
+    // Return fresh cached data immediately (staleTime: 30s)
+    const cached = queryClient.getQueryData<ResolvedDashboardState>(cacheKey);
+    if (cached) return cached;
+
     const params: Record<string, string> = { preset };
     if (preset === 'custom' && fromDate && toDate) {
       params.fromDate = fromDate;
@@ -274,10 +280,25 @@ export const dashboardService = {
     };
 
     cachedDashboard = resolved;
+    // Store in TanStack Query cache with 30s staleTime
+    queryClient.setQueryData(cacheKey, resolved);
     return resolved;
   },
 
   getCachedDashboard(): ResolvedDashboardState | null {
     return cachedDashboard;
+  },
+
+  /** Returns immediately if dashboard is already cached for given preset; otherwise fetches. */
+  async primeDashboardCache(
+    preset: DateFilterPreset = 'today',
+    fromDate?: string,
+    toDate?: string,
+  ): Promise<ResolvedDashboardState | null> {
+    try {
+      return await this.fetchSuperAdminDashboard(preset, fromDate, toDate);
+    } catch {
+      return null;
+    }
   },
 };
