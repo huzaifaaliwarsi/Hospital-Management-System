@@ -22,6 +22,7 @@ import {
   CorporatePanel,
   CorporatePanelFormValues,
   fetchCorporatePanels,
+  getAllCorporatePanels,
   fetchPanelCategories,
   createPanelCategory,
   createCorporatePanel,
@@ -72,8 +73,8 @@ export const SuperAdminCorporatePanelsView: React.FC = () => {
   const [categoryName, setCategoryName] = useState('');
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [isSavingCategory, setIsSavingCategory] = useState(false);
-  const [panels, setPanels] = useState<CorporatePanel[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [panels, setPanels] = useState<CorporatePanel[]>(() => getAllCorporatePanels());
+  const [isLoading, setIsLoading] = useState<boolean>(() => getAllCorporatePanels().length === 0);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -96,7 +97,9 @@ export const SuperAdminCorporatePanelsView: React.FC = () => {
   };
 
   const loadPanels = async () => {
-    setIsLoading(true);
+    if (getAllCorporatePanels().length === 0) {
+      setIsLoading(true);
+    }
     setLoadError(null);
     try {
       const [list, categoryList] = await Promise.all([fetchCorporatePanels(), fetchPanelCategories()]);

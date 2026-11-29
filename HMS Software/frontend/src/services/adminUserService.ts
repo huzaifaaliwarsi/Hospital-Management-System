@@ -1,4 +1,6 @@
 import apiClient from './apiClient';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '../queryClient';
 import {
   AdminUser,
   AdminUserFilterState,
@@ -62,9 +64,24 @@ function toAdminUser(raw: Record<string, any>): AdminUser {
 let cachedAdminUsers: AdminUser[] = [];
 
 export async function fetchAdminUsers(): Promise<AdminUser[]> {
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/portal-users', { params: { roles: ADMIN_ROLES, pageSize: 100 } });
-  cachedAdminUsers = res.data.data.map(toAdminUser);
-  return cachedAdminUsers;
+  return queryClient.fetchQuery({
+    queryKey: queryKeys.adminUsers(),
+    queryFn: async () => {
+      const res = await apiClient.get<{ data: Record<string, any>[] }>('/portal-users', { params: { roles: ADMIN_ROLES, pageSize: 100 } });
+      cachedAdminUsers = res.data.data.map(toAdminUser);
+      return cachedAdminUsers;
+    },
+    staleTime: 10 * 60 * 1000, // 10 min freshness
+  });
+}
+
+/** Hook for components consuming admin users reactively */
+export function useAdminUsersQuery() {
+  return useQuery({
+    queryKey: queryKeys.adminUsers(),
+    queryFn: fetchAdminUsers,
+    staleTime: 10 * 60 * 1000,
+  });
 }
 
 export async function primeAdminUsersCache(): Promise<void> {
@@ -77,7 +94,8 @@ export async function primeAdminUsersCache(): Promise<void> {
 
 export class AdminUserService {
   static getAdminUsers(): AdminUser[] {
-    return cachedAdminUsers;
+    const fromQuery = queryClient.getQueryData<AdminUser[]>(queryKeys.adminUsers());
+    return fromQuery && fromQuery.length > 0 ? fromQuery : cachedAdminUsers;
   }
 
   static getAdminUserById(id: string): AdminUser | undefined {
@@ -207,6 +225,8 @@ export class AdminUserService {
       created.status = 'SUSPENDED';
     }
     cachedAdminUsers = [created, ...cachedAdminUsers];
+    queryClient.setQueryData(queryKeys.adminUsers(), cachedAdminUsers);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers() });
     return created;
   }
 
@@ -233,6 +253,8 @@ export class AdminUserService {
     }
 
     cachedAdminUsers = cachedAdminUsers.map((u) => (u.id === id ? updated : u));
+    queryClient.setQueryData(queryKeys.adminUsers(), cachedAdminUsers);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers() });
     return updated;
   }
 
@@ -252,6 +274,8 @@ export class AdminUserService {
     const res = await apiClient.post<{ data: Record<string, any> }>(`/portal-users/${id}/reset-password`, { newPassword });
     const updated = toAdminUser(res.data.data);
     cachedAdminUsers = cachedAdminUsers.map((u) => (u.id === id ? updated : u));
+    queryClient.setQueryData(queryKeys.adminUsers(), cachedAdminUsers);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers() });
     return { success: true, message: 'Temporary password updated successfully.' };
   }
 
@@ -263,6 +287,8 @@ export class AdminUserService {
     });
     const updated = toAdminUser(res.data.data);
     cachedAdminUsers = cachedAdminUsers.map((u) => (u.id === id ? updated : u));
+    queryClient.setQueryData(queryKeys.adminUsers(), cachedAdminUsers);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers() });
     return { success: true, user: updated };
   }
 
@@ -272,6 +298,8 @@ export class AdminUserService {
     try {
       await apiClient.delete(`/portal-users/${id}`);
       cachedAdminUsers = cachedAdminUsers.filter((u) => u.id !== id);
+      queryClient.setQueryData(queryKeys.adminUsers(), cachedAdminUsers);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers() });
       return { success: true };
     } catch (err: any) {
       return { success: false, message: err?.message || 'Failed to delete administrative account.' };

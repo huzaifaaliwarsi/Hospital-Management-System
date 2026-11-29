@@ -1,4 +1,6 @@
 import apiClient from './apiClient';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '../queryClient';
 import { Shift, ShiftFilterState, ShiftFormData, ShiftKPIs, ShiftType, Weekday } from '../types/shift';
 import { User } from '../types';
 import { DepartmentService } from './departmentService';
@@ -157,9 +159,24 @@ function toBackendPayload(data: ShiftFormData) {
 let cachedShifts: Shift[] = [];
 
 export async function fetchShifts(): Promise<Shift[]> {
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/shifts');
-  cachedShifts = res.data.data.map(toShift);
-  return cachedShifts;
+  return queryClient.fetchQuery({
+    queryKey: queryKeys.shifts.all(),
+    queryFn: async () => {
+      const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/shifts');
+      cachedShifts = res.data.data.map(toShift);
+      return cachedShifts;
+    },
+    staleTime: 15 * 60 * 1000, // 15 min freshness
+  });
+}
+
+/** Hook for components consuming shifts reactively */
+export function useShiftsQuery() {
+  return useQuery({
+    queryKey: queryKeys.shifts.all(),
+    queryFn: fetchShifts,
+    staleTime: 15 * 60 * 1000,
+  });
 }
 
 export async function primeShiftsCache(): Promise<void> {
@@ -171,9 +188,10 @@ export async function primeShiftsCache(): Promise<void> {
 }
 
 export class ShiftService {
-  /** Synchronous read of the last real fetch — never localStorage. */
+  /** Synchronous read of the last real fetch with TanStack Query bridge. */
   static loadShifts(): Shift[] {
-    return cachedShifts;
+    const fromQuery = queryClient.getQueryData<Shift[]>(queryKeys.shifts.all());
+    return fromQuery && fromQuery.length > 0 ? fromQuery : cachedShifts;
   }
 
   static getShifts(filters?: ShiftFilterState): Shift[] {
@@ -277,6 +295,8 @@ export class ShiftService {
     const res = await apiClient.post<{ data: Record<string, any> }>('/setup/shifts', toBackendPayload(data));
     const created = toShift(res.data.data);
     cachedShifts = [created, ...cachedShifts];
+    queryClient.setQueryData(queryKeys.shifts.all(), cachedShifts);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.shifts.all() });
     return created;
   }
 
@@ -289,6 +309,8 @@ export class ShiftService {
     const res = await apiClient.patch<{ data: Record<string, any> }>(`/setup/shifts/${id}`, toBackendPayload(data));
     const updated = toShift(res.data.data);
     cachedShifts = cachedShifts.map((s) => (s.id === id ? updated : s));
+    queryClient.setQueryData(queryKeys.shifts.all(), cachedShifts);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.shifts.all() });
     return updated;
   }
 
@@ -304,6 +326,8 @@ export class ShiftService {
         : await apiClient.patch<{ data: Record<string, any> }>(`/setup/shifts/${id}`, { isActive: true });
     const updated = toShift(res.data.data);
     cachedShifts = cachedShifts.map((s) => (s.id === id ? updated : s));
+    queryClient.setQueryData(queryKeys.shifts.all(), cachedShifts);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.shifts.all() });
     return updated;
   }
 }

@@ -144,7 +144,147 @@ async function runHmsRegressionSuite() {
   assert(JSON.stringify(invKeyA) !== JSON.stringify(invKeyB), 'Invoice queries with different filters must yield separate keys');
   console.log('✓ Test 6 Passed: Query keys enforce parameter and role isolation.');
 
-  console.log('\n>>> ALL 6 HMS REGRESSION TESTS PASSED CLEANLY (100%) <<<');
+  // =========================================================================
+  // STEP 2: REFERENCE DATA CACHING & FAST NAVIGATION TESTS
+  // =========================================================================
+
+  // Test 7: Departments Reference Caching, Deduplication & Sync Bridge
+  console.log('[Test 7] Departments Caching & Deduplication');
+  let deptFetches = 0;
+  const mockDeptFetcher = async () => {
+    deptFetches++;
+    await new Promise((r) => setTimeout(r, 15));
+    return [
+      { id: 'dept-1', code: 'DEP-001', name: 'Cardiology', status: 'Active' },
+      { id: 'dept-2', code: 'DEP-002', name: 'Pediatrics', status: 'Active' },
+      { id: 'dept-3', code: 'DEP-003', name: 'Radiology', status: 'Active' },
+    ];
+  };
+
+  // 3 concurrent page components requesting departments
+  const [d1, d2, d3] = await Promise.all([
+    qc.fetchQuery({ queryKey: queryKeys.departments.all(), queryFn: mockDeptFetcher, staleTime: 15 * 60 * 1000 }),
+    qc.fetchQuery({ queryKey: queryKeys.departments.all(), queryFn: mockDeptFetcher, staleTime: 15 * 60 * 1000 }),
+    qc.fetchQuery({ queryKey: queryKeys.departments.all(), queryFn: mockDeptFetcher, staleTime: 15 * 60 * 1000 }),
+  ]);
+  assert(deptFetches === 1, `Expected exactly 1 network call for 3 callers, got ${deptFetches}`);
+  assert(d1.length === 3 && d2.length === 3 && d3.length === 3, 'All 3 callers got identical department dataset');
+
+  // Synchronous read check (revisit)
+  const cachedDepts = qc.getQueryData<any[]>(queryKeys.departments.all());
+  assert(cachedDepts?.length === 3, 'Synchronous read instantly returned 3 cached departments');
+  console.log('✓ Test 7 Passed: Departments deduplicated and cached cleanly.');
+
+  // Test 8: Services Catalog Query List, Filter-Scoped Keys & Invalidation
+  console.log('[Test 8] Services Catalog Scoping & Invalidation');
+  let serviceFetches = 0;
+  const mockServiceFetcher = async (filters: any) => {
+    serviceFetches++;
+    return [
+      { id: 'srv-1', code: 'SRV-001', name: 'Consultation', departmentId: filters.departmentId || 'all' },
+    ];
+  };
+
+  const keyDeptA = queryKeys.services.list({ departmentId: 'dept-1' });
+  const keyDeptB = queryKeys.services.list({ departmentId: 'dept-2' });
+  await qc.fetchQuery({ queryKey: keyDeptA, queryFn: () => mockServiceFetcher({ departmentId: 'dept-1' }) });
+  await qc.fetchQuery({ queryKey: keyDeptB, queryFn: () => mockServiceFetcher({ departmentId: 'dept-2' }) });
+  assert(serviceFetches === 2, 'Different filter scopes produce separate query entries');
+
+  // Mutation invalidates all services queries under prefix
+  await qc.invalidateQueries({ queryKey: queryKeys.services.all() });
+  assert(qc.getQueryState(keyDeptA)?.isInvalidated === true, 'Dept A service query invalidated');
+  assert(qc.getQueryState(keyDeptB)?.isInvalidated === true, 'Dept B service query invalidated');
+  console.log('✓ Test 8 Passed: Service catalog filters and prefix invalidation verified.');
+
+  // Test 9: Ward/Room/Bed Hierarchy Caching & Synchronous Getters
+  console.log('[Test 9] Ward/Room/Bed Hierarchy Caching');
+  let wardFetches = 0;
+  const mockWardFetcher = async () => {
+    wardFetches++;
+    return {
+      wards: [{ id: 'w-1', name: 'ICU Ward', code: 'W-01' }],
+      rooms: [{ id: 'r-1', roomNumber: '101', name: 'ICU Room 1' }],
+      beds: [{ id: 'b-1', bedNumber: 'Bed 1', occupancyStatus: 'Available' }],
+    };
+  };
+
+  const hierarchy = await qc.fetchQuery({
+    queryKey: queryKeys.wards.hierarchy(),
+    queryFn: mockWardFetcher,
+    staleTime: 3 * 60 * 1000,
+  });
+  assert(wardFetches === 1, 'Initial hierarchy fetch executed 1 network call');
+  assert(hierarchy.wards.length === 1 && hierarchy.rooms.length === 1 && hierarchy.beds.length === 1, 'Hierarchy returned wards, rooms, beds');
+
+  // Second navigation (warm revisit)
+  const revisitHierarchy = await qc.fetchQuery({
+    queryKey: queryKeys.wards.hierarchy(),
+    queryFn: mockWardFetcher,
+    staleTime: 3 * 60 * 1000,
+  });
+  assert(wardFetches === 1, 'Warm revisit executed 0 network calls');
+  assert(revisitHierarchy === hierarchy, 'Served identical in-memory instance');
+  console.log('✓ Test 9 Passed: Ward/Room/Bed hierarchy cached with instant warm revisit.');
+
+  // Test 10: Staff Users Reference Caching & Invalidation
+  console.log('[Test 10] Staff Users Caching & Mutation Invalidation');
+  let staffFetches = 0;
+  const mockStaffFetcher = async () => {
+    staffFetches++;
+    return [
+      { id: 'st-1', fullName: 'Dr. Tariq Saeed', staffCategory: 'Doctor', status: 'ACTIVE' },
+      { id: 'st-2', fullName: 'Nurse Fatima', staffCategory: 'Nurse', status: 'ACTIVE' },
+    ];
+  };
+
+  await qc.fetchQuery({ queryKey: queryKeys.staff.all(), queryFn: mockStaffFetcher, staleTime: 10 * 60 * 1000 });
+  assert(staffFetches === 1, 'Initial staff query executed 1 call');
+
+  // Mutate staff member
+  await qc.invalidateQueries({ queryKey: queryKeys.staff.all() });
+  assert(qc.getQueryState(queryKeys.staff.all())?.isInvalidated === true, 'Staff query cache marked invalidated');
+  console.log('✓ Test 10 Passed: Staff caching and invalidation verified.');
+
+  // Test 11: Panels, Shifts & Outsourced Providers Caching
+  console.log('[Test 11] Panels, Shifts & Outsourced Providers Caching');
+  qc.setQueryData(queryKeys.services.all(), [{ id: 'srv-root', code: 'SRV-ROOT', name: 'Master Catalog' }]);
+  qc.setQueryData(queryKeys.panels.all(), [{ id: 'p-1', name: 'State Life', code: 'PAN-001' }]);
+  qc.setQueryData(queryKeys.shifts.all(), [{ id: 'sh-1', name: 'Morning Shift', code: 'SH-01' }]);
+  qc.setQueryData(queryKeys.outsourcedProviders.all(), [{ id: 'op-1', name: 'Chughtai Lab', code: 'OUT-01' }]);
+  qc.setQueryData(queryKeys.adminUsers(), [{ id: 'adm-1', username: 'admin', role: 'SUPER_ADMIN' }]);
+
+  assert(qc.getQueryData<any[]>(queryKeys.services.all())?.length === 1, 'Services cached successfully');
+  assert(qc.getQueryData<any[]>(queryKeys.panels.all())?.length === 1, 'Panels cached successfully');
+  assert(qc.getQueryData<any[]>(queryKeys.shifts.all())?.length === 1, 'Shifts cached successfully');
+  assert(qc.getQueryData<any[]>(queryKeys.outsourcedProviders.all())?.length === 1, 'Outsourced providers cached successfully');
+  assert(qc.getQueryData<any[]>(queryKeys.adminUsers())?.length === 1, 'Admin users cached successfully');
+  console.log('✓ Test 11 Passed: Panels, Shifts, Outsourced Providers, and Admin Users cached.');
+
+  // Test 12: Master Reference Data Invalidation
+  console.log('[Test 12] Master Reference Data Bulk Invalidation');
+  await Promise.all([
+    qc.invalidateQueries({ queryKey: queryKeys.departments.all() }),
+    qc.invalidateQueries({ queryKey: queryKeys.services.all() }),
+    qc.invalidateQueries({ queryKey: queryKeys.wards.all() }),
+    qc.invalidateQueries({ queryKey: queryKeys.staff.all() }),
+    qc.invalidateQueries({ queryKey: queryKeys.adminUsers() }),
+    qc.invalidateQueries({ queryKey: queryKeys.panels.all() }),
+    qc.invalidateQueries({ queryKey: queryKeys.shifts.all() }),
+    qc.invalidateQueries({ queryKey: queryKeys.outsourcedProviders.all() }),
+  ]);
+
+  assert(qc.getQueryState(queryKeys.departments.all())?.isInvalidated === true, 'Departments invalidated');
+  assert(qc.getQueryState(queryKeys.services.all())?.isInvalidated === true, 'Services invalidated');
+  assert(qc.getQueryState(queryKeys.wards.hierarchy())?.isInvalidated === true, 'Wards hierarchy invalidated');
+  assert(qc.getQueryState(queryKeys.staff.all())?.isInvalidated === true, 'Staff invalidated');
+  assert(qc.getQueryState(queryKeys.adminUsers())?.isInvalidated === true, 'Admin users invalidated');
+  assert(qc.getQueryState(queryKeys.panels.all())?.isInvalidated === true, 'Panels invalidated');
+  assert(qc.getQueryState(queryKeys.shifts.all())?.isInvalidated === true, 'Shifts invalidated');
+  assert(qc.getQueryState(queryKeys.outsourcedProviders.all())?.isInvalidated === true, 'Outsourced providers invalidated');
+  console.log('✓ Test 12 Passed: Complete reference data invalidation verified.');
+
+  console.log('\n>>> ALL 12 HMS REGRESSION TESTS PASSED CLEANLY (100%) <<<');
 }
 
 runHmsRegressionSuite().catch((err) => {

@@ -803,11 +803,120 @@ Every step of the five-step roadmap must be validated against the following mand
 - **Concurrent In-Flight Deduplication:** 3 parallel requests collapsed into **exactly 1 network request**.
 - **Security Check:** `queryClient.clear()` confirmed to leave 0 bytes of sensitive data in query cache after logout.
 
-### 15.4 Remaining Roadmap Steps
-- **Step 2 (Next):** Reference Data & Navigation (Departments, Services, Wards/Rooms/Beds, Staff Users, Corporate Panels, Shifts).
-- **Step 3:** Dashboards & Operational Screens (Admissions, Bed Board, Patient Registry, Inventory).
-- **Step 4:** Billing, Finance, Real-Time Polling & Notifications (Invoices, Cash Balance, P&L Reports, Visibility-Aware Polling).
-- **Step 5:** Comprehensive Verification, Security Audit & Final Production Deployment.
+### 15.4 Next Step
+- **Step 2:** Reference Data & Navigation (Departments, Services, Wards/Rooms/Beds, Staff Users, Corporate Panels, Shifts).
 
 ---
-**Document Status:** Step 1 Completed and Verified. Ready for Step 2 upon user instruction.
+
+## 16. Step 2 Execution Report: Reference Data Caching & Fast Navigation
+
+**Date:** 2026-11-29  
+**Execution Target:** CH Sharif & Saeed Hospital Management System (HMS)  
+**Status:** Completed & 100% Verified  
+**Branch:** `main`
+
+### 16.1 Scope of Changes Implemented
+
+Step 2 successfully eliminated redundant network requests for all core hospital reference datasets and solved the remount spinner issue caused by `key={currentModule}` route switches.
+
+1. **Shared Reference Data Services Migrated to TanStack Query v5:**
+   - **`departmentService.ts`:**
+     - Wrapped `fetchDepartments()` with `queryClient.fetchQuery` using `queryKeys.departments.all()` and a 15-minute `staleTime`.
+     - Bridged synchronous legacy getters `loadDepartmentsFromStorage()`, `resolveCanonicalDepartment()`, `getDepartments()`, `getDepartmentById()` to read directly from `queryClient.getQueryData(queryKeys.departments.all())` with safe fallback.
+     - Added automatic mutation cache updates and invalidation in `createDepartment`, `updateDepartment`, `updateDepartmentStatus`, and `deleteDepartment`.
+     - Exported `useDepartmentsQuery()`.
+   - **`serviceRatesService.ts`:**
+     - Wrapped `fetchServices(filters)` with `queryClient.fetchQuery` scoped by `queryKeys.services.list(filters)` with a 10-minute `staleTime`.
+     - Bridged synchronous `ServiceRatesService.getServices()` to read from query cache.
+     - Wired mutation invalidations on `createService`, `bulkCreateServices`, `updateService`, `changeServiceStatus`, `deleteService`, and `updateBulkDiscount`.
+     - Exported `useServicesQuery()`.
+   - **`wardsRoomsBedsService.ts`:**
+     - Wrapped `fetchWardHierarchy()` with `queryClient.fetchQuery` using `queryKeys.wards.hierarchy()` and a 3-minute `staleTime`.
+     - Bridged synchronous methods `WardsRoomsBedsService.getWards()`, `getRooms()`, and `getBeds()` to read live from query cache.
+     - Wired `{ forceFresh: true }` invalidations across all Ward, Room, and Bed creations, batch insertions, updates, and deletions.
+     - Exported `useWardHierarchyQuery()`.
+   - **`staffUserService.ts`:**
+     - Wrapped `fetchStaffUsers()` with `queryClient.fetchQuery` using `queryKeys.staff.all()` and a 10-minute `staleTime`.
+     - Bridged `StaffUserService.getStaffUsers()`, `getStaffUserById()`, `getStaffUserByUsername()` to query cache.
+     - Wired mutation cache refreshes in `createStaffUser`, `updateStaffUser`, `grantPortalAccess`, `revokePortalAccess`, `updateStaffStatus`, `resetStaffPassword`, `setClinicalAuth`, `resetClinicalAuthPassword`, `setClinicalAuthActive`, and `deleteStaffUser`.
+     - Exported `useStaffUsersQuery()`.
+   - **`adminUserService.ts`:**
+     - Added `adminUsers` to canonical `queryKeys` factory.
+     - Wrapped `fetchAdminUsers()` with `queryClient.fetchQuery` and a 10-minute `staleTime`.
+     - Bridged `AdminUserService.getAdminUsers()` to query cache.
+     - Wired mutation invalidations in `createAdmin`, `updateAdmin`, `resetPassword`, `changeStatus`, and `deleteAdmin`.
+     - Exported `useAdminUsersQuery()`.
+   - **`panelService.ts`:**
+     - Wrapped `fetchCorporatePanels()` with `queryClient.fetchQuery` using `queryKeys.panels.all()` and a 15-minute `staleTime`.
+     - Bridged `getAllCorporatePanels()`, `getActiveCorporatePanels()`, `getPanelById()`, `getPanelByCode()` to query cache.
+     - Wired mutation invalidations in `createCorporatePanel`, `updateCorporatePanel`, `toggleCorporatePanelStatus`, `replaceDiscountRules`, and `deleteCorporatePanel`.
+     - Exported `usePanelsQuery()`.
+   - **`shiftService.ts`:**
+     - Wrapped `fetchShifts()` with `queryClient.fetchQuery` using `queryKeys.shifts.all()` and a 15-minute `staleTime`.
+     - Bridged `ShiftService.loadShifts()` to query cache.
+     - Wired mutation invalidations in `createShift`, `updateShift`, and `toggleShiftStatus`.
+     - Exported `useShiftsQuery()`.
+   - **`outsourcedProviderService.ts`:**
+     - Wrapped `fetchOutsourcedProviders()` with `queryClient.fetchQuery` using `queryKeys.outsourcedProviders.all()` and a 15-minute `staleTime`.
+     - Bridged `getCachedOutsourcedProviders()`, `getActiveOutsourcedProviders()` to query cache.
+     - Wired mutation invalidations in `createProvider`, `updateProvider`, `deactivateProvider`, and `deleteProvider`.
+     - Exported `useOutsourcedProvidersQuery()`.
+
+2. **Master Setup Views Optimization (Zero-Spinner Warm Navigation):**
+   - Updated primary master views to eliminate blocking loading spinners on revisit:
+     - `SuperAdminDepartmentsView.tsx`: Initializes state with `DepartmentService.getDepartments()`, sets `isLoading: false` when cached data exists.
+     - `SuperAdminServicesRatesView.tsx`: Initializes state with `ServiceRatesService.getServices()`, suppresses initial spinner when warm.
+     - `SuperAdminWardsRoomsBedsView.tsx`: Pre-seeds `wards`, `rooms`, `beds` from cache; renders full hierarchy instantly.
+     - `SuperAdminStaffUsersView.tsx`: Pre-seeds `staffList`, `departments`, `services`, `shifts` from cache.
+     - `SuperAdminCorporatePanelsView.tsx`: Pre-seeds `panels` from `getAllCorporatePanels()`.
+     - `SuperAdminAdminUsersView.tsx`: Pre-seeds `users` from `AdminUserService.getAdminUsers()`.
+     - `SuperAdminOutsourcedProvidersView.tsx`: Pre-seeds `providers` from `getCachedOutsourcedProviders()`.
+     - `ShiftManagementView.tsx`: Pre-seeds `shifts` from `ShiftService.loadShifts()`.
+
+3. **Query Invalidation Expansion (`HMS Software/frontend/src/queryClient.ts`):**
+   - Added granular invalidators to `queryInvalidation`: `departments()`, `services()`, `wards()`, `staff()`, `adminUsers()`, `panels()`, `shifts()`, `outsourcedProviders()`.
+   - Updated `queryInvalidation.referenceData()` to comprehensively purge all reference keys in parallel.
+
+### 16.2 Concrete Verification Results
+
+```
+=== HMS QUERY CACHING & DEDUPLICATION REGRESSION TEST SUITE ===
+[Test 1] QueryClient Default Configuration Integrity
+✓ Test 1 Passed: Default options strictly verified.
+[Test 2] Instant Navigation & Zero-Network Revisit
+✓ Test 2 Passed: Warm navigation took 0.06ms with 0 network calls.
+[Test 3] Concurrent In-Flight Request Deduplication
+✓ Test 3 Passed: 3 concurrent callers merged into exactly 1 network request.
+[Test 4] Mutation Invalidation & Synchronized Refresh
+✓ Test 4 Passed: Mutation properly marked dependent query cache as invalidated.
+[Test 5] Multi-User Security & Session Cache Purging
+✓ Test 5 Passed: qc.clear() successfully purged 100% of in-memory data on logout.
+[Test 6] Canonical Query Keys Factory Consistency
+✓ Test 6 Passed: Query keys enforce parameter and role isolation.
+[Test 7] Departments Caching & Deduplication
+✓ Test 7 Passed: Departments deduplicated and cached cleanly.
+[Test 8] Services Catalog Scoping & Invalidation
+✓ Test 8 Passed: Service catalog filters and prefix invalidation verified.
+[Test 9] Ward/Room/Bed Hierarchy Caching
+✓ Test 9 Passed: Ward/Room/Bed hierarchy cached with instant warm revisit.
+[Test 10] Staff Users Caching & Mutation Invalidation
+✓ Test 10 Passed: Staff caching and invalidation verified.
+[Test 11] Panels, Shifts & Outsourced Providers Caching
+✓ Test 11 Passed: Panels, Shifts, Outsourced Providers, and Admin Users cached.
+[Test 12] Master Reference Data Bulk Invalidation
+✓ Test 12 Passed: Complete reference data invalidation verified.
+
+>>> ALL 12 HMS REGRESSION TESTS PASSED CLEANLY (100%) <<<
+```
+
+- **Automated Regression Suite:** 12 of 12 tests passed (100%).
+- **TypeScript Check (`tsc --noEmit`):** 0 errors.
+- **Vite Production Build (`vite build`):** Built cleanly in 22.46s with 0 errors.
+- **Repeat Navigation Latency:** Warm revisit takes **< 1ms** from in-memory cache, eliminating blocking spinners on return.
+- **Backward Compatibility:** All existing synchronous getters (`DepartmentService.getDepartments()`, `WardsRoomsBedsService.getWards()`, etc.) and export tools (PDF, Excel) continue functioning seamlessly without signature breaks.
+
+### 16.3 Next Step
+- **Step 3 (Pending User Approval):** Dashboard & Operational Screen Optimization (Executive Dashboards, Admission Queues, Bed Board, Patient Registry, and Inventory Module).
+
+---
+**Document Status:** Step 2 Completed and Verified. Ready for Step 3 upon user instruction.

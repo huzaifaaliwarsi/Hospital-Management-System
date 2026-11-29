@@ -34,6 +34,7 @@ import {
   PaymentMethod,
   PAYMENT_METHOD_LABELS,
   fetchOutsourcedProviders,
+  getCachedOutsourcedProviders,
   OutsourcedProviderService,
 } from '../../../services/outsourcedProviderService';
 import { Modal } from '../../../components/common/Modal';
@@ -82,8 +83,8 @@ const PAYMENT_METHOD_OPTIONS: { label: string; value: PaymentMethod }[] = (
  */
 export const SuperAdminOutsourcedProvidersView: React.FC = () => {
   const toast = useToast();
-  const [providers, setProviders] = useState<OutsourcedProvider[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [providers, setProviders] = useState<OutsourcedProvider[]>(() => getCachedOutsourcedProviders());
+  const [isLoading, setIsLoading] = useState<boolean>(() => getCachedOutsourcedProviders().length === 0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Inactive'>('All');
@@ -100,7 +101,9 @@ export const SuperAdminOutsourcedProvidersView: React.FC = () => {
   const [showAdditionalDetails, setShowAdditionalDetails] = useState(false);
 
   const loadProviders = async () => {
-    setIsLoading(true);
+    if (getCachedOutsourcedProviders().length === 0) {
+      setIsLoading(true);
+    }
     setLoadError(null);
     try {
       setProviders(await fetchOutsourcedProviders());

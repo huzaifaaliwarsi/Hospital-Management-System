@@ -58,6 +58,7 @@ export const queryKeys = {
   outsourcedProviders: {
     all: () => ['outsourced-providers'] as const,
   },
+  adminUsers: () => ['setup', 'admin-users'] as const,
 
   // 2. Notifications & User Heartbeat (Isolated by Portal & User)
   notifications: {
@@ -148,10 +149,22 @@ export const queryInvalidation = {
       queryClient.invalidateQueries({ queryKey: queryKeys.services.all() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.wards.all() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.staff.all() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.panels.all() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.shifts.all() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.outsourcedProviders.all() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.floors() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.hospitalProfile() }),
     ]);
   },
+  departments: () => queryClient.invalidateQueries({ queryKey: queryKeys.departments.all() }),
+  services: () => queryClient.invalidateQueries({ queryKey: queryKeys.services.all() }),
+  wards: () => queryClient.invalidateQueries({ queryKey: queryKeys.wards.all() }),
+  staff: () => queryClient.invalidateQueries({ queryKey: queryKeys.staff.all() }),
+  adminUsers: () => queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers() }),
+  panels: () => queryClient.invalidateQueries({ queryKey: queryKeys.panels.all() }),
+  shifts: () => queryClient.invalidateQueries({ queryKey: queryKeys.shifts.all() }),
+  outsourcedProviders: () => queryClient.invalidateQueries({ queryKey: queryKeys.outsourcedProviders.all() }),
   /** Invalidates hospital invoices and dependent dashboard counters */
   invoices: (userId?: string) => {
     const promises: Promise<void>[] = [

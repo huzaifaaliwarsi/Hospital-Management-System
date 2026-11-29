@@ -33,8 +33,8 @@ export const ShiftManagementView: React.FC = () => {
   const toast = useToast();
 
   // Dataset State
-  const [shifts, setShifts] = useState<Shift[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
+  const [shifts, setShifts] = useState<Shift[]>(() => ShiftService.loadShifts());
+  const [departments, setDepartments] = useState<Department[]>(() => DepartmentService.getDepartments());
   const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
 
   // Filters State
@@ -58,12 +58,14 @@ export const ShiftManagementView: React.FC = () => {
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
   const [shiftForStatusChange, setShiftForStatusChange] = useState<Shift | null>(null);
 
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState<boolean>(() => ShiftService.loadShifts().length === 0);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Load initial dataset & departments
   const refreshShifts = useCallback(async () => {
-    setIsLoading(true);
+    if (ShiftService.loadShifts().length === 0) {
+      setIsLoading(true);
+    }
     setLoadError(null);
     try {
       const loaded = await fetchShifts();

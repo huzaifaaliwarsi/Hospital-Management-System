@@ -1,4 +1,6 @@
 import apiClient from './apiClient';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '../queryClient';
 import {
   HospitalService,
   ServiceCategory,
@@ -134,13 +136,35 @@ export async function fetchNextServiceCode(): Promise<string> {
 }
 
 export interface ServiceQuery { providerType?: 'INTERNAL' | 'OUTSOURCED'; departmentId?: string; outsourcedProviderId?: string; status?: 'ACTIVE' | 'INACTIVE' }
+
 export async function fetchServices(filters: ServiceQuery = {}): Promise<HospitalService[]> {
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/services-rates', { params: { providerType: 'INTERNAL', status: 'ACTIVE', ...filters, selectable: true } });
-  const rows = res.data.data.map(toHospitalService);
-  const existingMap = new Map(cachedServices.map((s) => [s.id, s]));
-  rows.forEach((r) => existingMap.set(r.id, r));
-  cachedServices = Array.from(existingMap.values());
-  return rows;
+  return queryClient.fetchQuery({
+    queryKey: queryKeys.services.list(filters),
+    queryFn: async () => {
+      const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/services-rates', {
+        params: { providerType: 'INTERNAL', status: 'ACTIVE', ...filters, selectable: true },
+      });
+      const rows = res.data.data.map(toHospitalService);
+      const existingMap = new Map(cachedServices.map((s) => [s.id, s]));
+      rows.forEach((r) => existingMap.set(r.id, r));
+      cachedServices = Array.from(existingMap.values());
+      // Also sync all services key if unfiltered
+      if (!filters.departmentId && !filters.outsourcedProviderId && (!filters.status || filters.status === 'ACTIVE')) {
+        queryClient.setQueryData(queryKeys.services.all(), cachedServices);
+      }
+      return rows;
+    },
+    staleTime: 10 * 60 * 1000, // 10 min freshness
+  });
+}
+
+/** Hook for components consuming service catalog reactively */
+export function useServicesQuery(filters: ServiceQuery = {}) {
+  return useQuery({
+    queryKey: queryKeys.services.list(filters),
+    queryFn: () => fetchServices(filters),
+    staleTime: 10 * 60 * 1000,
+  });
 }
 
 /** Async warm-up — call once at app startup so sync readers below have real data. */
@@ -153,8 +177,10 @@ export async function primeServicesCache(): Promise<void> {
 }
 
 export class ServiceRatesService {
-  /** Synchronous read of the last real fetch — never localStorage. */
+  /** Synchronous read of the last real fetch with TanStack Query cache bridging. */
   static getServices(): HospitalService[] {
+    const fromQuery = queryClient.getQueryData<HospitalService[]>(queryKeys.services.all());
+    if (fromQuery && fromQuery.length > 0) return fromQuery;
     return cachedServices;
   }
 
@@ -203,6 +229,8 @@ export class ServiceRatesService {
     const res = await apiClient.post<{ data: Record<string, any> }>('/setup/services-rates', toBackendPayload(values));
     const created = toHospitalService(res.data.data);
     cachedServices = [created, ...cachedServices];
+    queryClient.setQueryData(queryKeys.services.all(), cachedServices);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.services.all() });
     return created;
   }
 
@@ -217,6 +245,8 @@ export class ServiceRatesService {
     });
     const createdList = (res.data?.data?.services || []).map(toHospitalService);
     cachedServices = [...createdList, ...cachedServices];
+    queryClient.setQueryData(queryKeys.services.all(), cachedServices);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.services.all() });
     return { count: res.data?.data?.count || createdList.length, services: createdList };
   }
 
@@ -226,6 +256,8 @@ export class ServiceRatesService {
     const res = await apiClient.patch<{ data: Record<string, any> }>(`/setup/services-rates/${id}`, toBackendPayload(values));
     const updated = toHospitalService(res.data.data);
     cachedServices = cachedServices.map((s) => (s.id === id ? updated : s));
+    queryClient.setQueryData(queryKeys.services.all(), cachedServices);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.services.all() });
     return updated;
   }
 
@@ -237,6 +269,8 @@ export class ServiceRatesService {
         : await apiClient.patch<{ data: Record<string, any> }>(`/setup/services-rates/${id}`, { isActive: true });
     const updated = toHospitalService(res.data.data);
     cachedServices = cachedServices.map((s) => (s.id === id ? updated : s));
+    queryClient.setQueryData(queryKeys.services.all(), cachedServices);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.services.all() });
     return updated;
   }
 
@@ -245,6 +279,8 @@ export class ServiceRatesService {
     try {
       await apiClient.delete(`/setup/services-rates/${id}`);
       cachedServices = cachedServices.filter((s) => s.id !== id);
+      queryClient.setQueryData(queryKeys.services.all(), cachedServices);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.services.all() });
       return { success: true };
     } catch (err: any) {
       const msg = err?.response?.data?.error?.message || err?.message || 'Failed to delete service.';
@@ -275,6 +311,8 @@ export class ServiceRatesService {
       }
       return s;
     });
+    queryClient.setQueryData(queryKeys.services.all(), cachedServices);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.services.all() });
     return res.data.data;
   }
 

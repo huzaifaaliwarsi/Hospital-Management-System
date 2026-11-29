@@ -1,4 +1,6 @@
 import apiClient from './apiClient';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '../queryClient';
 import {
   Ward,
   Room,
@@ -222,50 +224,68 @@ let cachedBeds: Bed[] = [];
  *   - Ward -> Bed (direct): rawWard.beds[]
  *   - Room -> Bed (standalone, no Ward): res.data.data.standaloneRooms[].beds[]
  */
-export async function fetchWardHierarchy(): Promise<{ wards: Ward[]; rooms: Room[]; beds: Bed[] }> {
-  const res = await apiClient.get<{ data: { wards: Record<string, any>[]; standaloneRooms: Record<string, any>[] } }>(
-    '/setup/wards-rooms-beds'
-  );
-  const wards: Ward[] = [];
-  const rooms: Room[] = [];
-  const beds: Bed[] = [];
+export async function fetchWardHierarchy(options?: { forceFresh?: boolean }): Promise<{ wards: Ward[]; rooms: Room[]; beds: Bed[] }> {
+  if (options?.forceFresh) {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.wards.all() });
+  }
+  return queryClient.fetchQuery({
+    queryKey: queryKeys.wards.hierarchy(),
+    queryFn: async () => {
+      const res = await apiClient.get<{ data: { wards: Record<string, any>[]; standaloneRooms: Record<string, any>[] } }>(
+        '/setup/wards-rooms-beds'
+      );
+      const wards: Ward[] = [];
+      const rooms: Room[] = [];
+      const beds: Bed[] = [];
 
-  for (const rawWard of res.data.data.wards || []) {
-    const wardInfo = {
-      id: rawWard.id,
-      name: rawWard.name,
-      departmentId: rawWard.departmentId,
-      departmentName: rawWard.department?.name || '',
-    };
-    wards.push(toWard(rawWard));
+      for (const rawWard of res.data.data.wards || []) {
+        const wardInfo = {
+          id: rawWard.id,
+          name: rawWard.name,
+          departmentId: rawWard.departmentId,
+          departmentName: rawWard.department?.name || '',
+        };
+        wards.push(toWard(rawWard));
 
-    for (const rawRoom of rawWard.rooms || []) {
-      rooms.push(toRoom(rawRoom, wardInfo));
-      const roomInfo = { name: rawRoom.name, roomNumber: rawRoom.roomNumber || '' };
-      for (const rawBed of rawRoom.beds || []) {
-        beds.push(toBed(rawBed, roomInfo, wardInfo));
+        for (const rawRoom of rawWard.rooms || []) {
+          rooms.push(toRoom(rawRoom, wardInfo));
+          const roomInfo = { name: rawRoom.name, roomNumber: rawRoom.roomNumber || '' };
+          for (const rawBed of rawRoom.beds || []) {
+            beds.push(toBed(rawBed, roomInfo, wardInfo));
+          }
+        }
+
+        // Direct Ward -> Bed (no Room in between)
+        for (const rawBed of rawWard.beds || []) {
+          beds.push(toBed(rawBed, undefined, wardInfo));
+        }
       }
-    }
 
-    // Direct Ward -> Bed (no Room in between)
-    for (const rawBed of rawWard.beds || []) {
-      beds.push(toBed(rawBed, undefined, wardInfo));
-    }
-  }
+      // Standalone Room -> Bed (no parent Ward)
+      for (const rawRoom of res.data.data.standaloneRooms || []) {
+        rooms.push(toRoom(rawRoom));
+        const roomInfo = { name: rawRoom.name, roomNumber: rawRoom.roomNumber || '' };
+        for (const rawBed of rawRoom.beds || []) {
+          beds.push(toBed(rawBed, roomInfo));
+        }
+      }
 
-  // Standalone Room -> Bed (no parent Ward)
-  for (const rawRoom of res.data.data.standaloneRooms || []) {
-    rooms.push(toRoom(rawRoom));
-    const roomInfo = { name: rawRoom.name, roomNumber: rawRoom.roomNumber || '' };
-    for (const rawBed of rawRoom.beds || []) {
-      beds.push(toBed(rawBed, roomInfo));
-    }
-  }
+      cachedWards = wards;
+      cachedRooms = rooms;
+      cachedBeds = beds;
+      return { wards, rooms, beds };
+    },
+    staleTime: 3 * 60 * 1000, // 3 min freshness
+  });
+}
 
-  cachedWards = wards;
-  cachedRooms = rooms;
-  cachedBeds = beds;
-  return { wards, rooms, beds };
+/** Hook for components consuming ward hierarchy reactively */
+export function useWardHierarchyQuery() {
+  return useQuery({
+    queryKey: queryKeys.wards.hierarchy(),
+    queryFn: () => fetchWardHierarchy(),
+    staleTime: 3 * 60 * 1000,
+  });
 }
 
 /** Async warm-up — call once at app startup so sync readers below have real data. */
@@ -278,24 +298,30 @@ export async function primeWardsRoomsBedsCache(): Promise<void> {
 }
 
 export class WardsRoomsBedsService {
+  private static getHierarchyData(): { wards: Ward[]; rooms: Room[]; beds: Bed[] } {
+    const fromQuery = queryClient.getQueryData<{ wards: Ward[]; rooms: Room[]; beds: Bed[] }>(queryKeys.wards.hierarchy());
+    if (fromQuery && fromQuery.wards) return fromQuery;
+    return { wards: cachedWards, rooms: cachedRooms, beds: cachedBeds };
+  }
+
   static getWards(): Ward[] {
-    return cachedWards;
+    return WardsRoomsBedsService.getHierarchyData().wards;
   }
   static getRooms(): Room[] {
-    return cachedRooms;
+    return WardsRoomsBedsService.getHierarchyData().rooms;
   }
   static getBeds(): Bed[] {
-    return cachedBeds;
+    return WardsRoomsBedsService.getHierarchyData().beds;
   }
 
   static getWardById(id: string): Ward | undefined {
-    return cachedWards.find((w) => w.id === id);
+    return WardsRoomsBedsService.getWards().find((w) => w.id === id);
   }
   static getRoomById(id: string): Room | undefined {
-    return cachedRooms.find((r) => r.id === id);
+    return WardsRoomsBedsService.getRooms().find((r) => r.id === id);
   }
   static getBedById(id: string): Bed | undefined {
-    return cachedBeds.find((b) => b.id === id);
+    return WardsRoomsBedsService.getBeds().find((b) => b.id === id);
   }
 
   static validateWardCode(code: string, currentId?: string): { isValid: boolean; message?: string } {
@@ -346,7 +372,7 @@ export class WardsRoomsBedsService {
       fixedPrice: values.fixedPrice !== undefined && values.fixedPrice !== '' && values.fixedPrice !== null ? Number(values.fixedPrice) : undefined,
       isActive: values.status === 'Active',
     });
-    await fetchWardHierarchy();
+    await fetchWardHierarchy({ forceFresh: true });
     return cachedWards.find((w) => w.id === res.data.data.id)!;
   }
 
@@ -364,20 +390,20 @@ export class WardsRoomsBedsService {
       fixedPrice: values.fixedPrice !== undefined && values.fixedPrice !== '' && values.fixedPrice !== null ? Number(values.fixedPrice) : null,
       isActive: values.status === 'Active',
     });
-    await fetchWardHierarchy();
+    await fetchWardHierarchy({ forceFresh: true });
     return cachedWards.find((w) => w.id === id)!;
   }
 
   static async changeWardStatus(id: string, newStatus: 'Active' | 'Inactive', _currentUser?: User | null): Promise<Ward> {
     await apiClient.patch(`/setup/wards-rooms-beds/wards/${id}`, { isActive: newStatus === 'Active' });
-    await fetchWardHierarchy();
+    await fetchWardHierarchy({ forceFresh: true });
     return cachedWards.find((w) => w.id === id)!;
   }
 
   static async deleteWard(id: string): Promise<{ success: boolean; message?: string }> {
     try {
       await apiClient.delete(`/setup/wards-rooms-beds/wards/${id}`);
-      await fetchWardHierarchy();
+      await fetchWardHierarchy({ forceFresh: true });
       return { success: true };
     } catch (err: any) {
       return { success: false, message: err?.message || 'Failed to delete ward.' };
@@ -396,7 +422,7 @@ export class WardsRoomsBedsService {
       dailyRoomRate: values.dailyRoomRate,
       isActive: values.status === 'Active',
     });
-    await fetchWardHierarchy();
+    await fetchWardHierarchy({ forceFresh: true });
     return cachedRooms.find((r) => r.id === res.data.data.id)!;
   }
 
@@ -411,20 +437,20 @@ export class WardsRoomsBedsService {
       dailyRoomRate: values.dailyRoomRate,
       isActive: values.status === 'Active',
     });
-    await fetchWardHierarchy();
+    await fetchWardHierarchy({ forceFresh: true });
     return cachedRooms.find((r) => r.id === id)!;
   }
 
   static async changeRoomStatus(id: string, newStatus: 'Active' | 'Inactive', _currentUser?: User | null): Promise<Room> {
     await apiClient.patch(`/setup/wards-rooms-beds/rooms/${id}`, { isActive: newStatus === 'Active' });
-    await fetchWardHierarchy();
+    await fetchWardHierarchy({ forceFresh: true });
     return cachedRooms.find((r) => r.id === id)!;
   }
 
   static async deleteRoom(id: string): Promise<{ success: boolean; message?: string }> {
     try {
       await apiClient.delete(`/setup/wards-rooms-beds/rooms/${id}`);
-      await fetchWardHierarchy();
+      await fetchWardHierarchy({ forceFresh: true });
       return { success: true };
     } catch (err: any) {
       return { success: false, message: err?.message || 'Failed to delete room.' };
@@ -442,7 +468,7 @@ export class WardsRoomsBedsService {
         operationalStatus: OPERATIONAL_TO_BACKEND[values.operationalStatus || 'Active'],
       });
     }
-    await fetchWardHierarchy();
+    await fetchWardHierarchy({ forceFresh: true });
   }
 
   static async createBed(values: BedFormValues, _currentUser?: User | null): Promise<Bed> {
@@ -454,7 +480,7 @@ export class WardsRoomsBedsService {
       bedType: values.bedType,
       operationalStatus: OPERATIONAL_TO_BACKEND[values.operationalStatus],
     });
-    await fetchWardHierarchy();
+    await fetchWardHierarchy({ forceFresh: true });
     return cachedBeds.find((b) => b.id === res.data.data.id)!;
   }
 
@@ -466,20 +492,20 @@ export class WardsRoomsBedsService {
       status: OCCUPANCY_TO_BACKEND[values.occupancyStatus],
       operationalStatus: OPERATIONAL_TO_BACKEND[values.operationalStatus],
     });
-    await fetchWardHierarchy();
+    await fetchWardHierarchy({ forceFresh: true });
     return cachedBeds.find((b) => b.id === id)!;
   }
 
   static async changeBedOperationalStatus(id: string, newStatus: BedOperationalStatus, _currentUser?: User | null): Promise<Bed> {
     await apiClient.patch(`/setup/wards-rooms-beds/beds/${id}`, { operationalStatus: OPERATIONAL_TO_BACKEND[newStatus] });
-    await fetchWardHierarchy();
+    await fetchWardHierarchy({ forceFresh: true });
     return cachedBeds.find((b) => b.id === id)!;
   }
 
   static async deleteBed(id: string): Promise<{ success: boolean; message?: string }> {
     try {
       await apiClient.delete(`/setup/wards-rooms-beds/beds/${id}`);
-      await fetchWardHierarchy();
+      await fetchWardHierarchy({ forceFresh: true });
       return { success: true };
     } catch (err: any) {
       return { success: false, message: err?.message || 'Failed to delete bed.' };

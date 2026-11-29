@@ -1,4 +1,6 @@
 import apiClient from './apiClient';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '../queryClient';
 import { formatDisplayDate } from '../utils/dateConstants';
 
 /**
@@ -124,9 +126,23 @@ function toBackendPayload(values: OutsourcedProviderFormValues): Record<string, 
 let cachedProviders: OutsourcedProvider[] = [];
 
 export async function fetchOutsourcedProviders(): Promise<OutsourcedProvider[]> {
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/outsourced-providers');
-  cachedProviders = res.data.data.map(toProvider);
-  return cachedProviders;
+  return queryClient.fetchQuery({
+    queryKey: queryKeys.outsourcedProviders.all(),
+    queryFn: async () => {
+      const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/outsourced-providers');
+      cachedProviders = res.data.data.map(toProvider);
+      return cachedProviders;
+    },
+    staleTime: 15 * 60 * 1000,
+  });
+}
+
+export function useOutsourcedProvidersQuery() {
+  return useQuery({
+    queryKey: queryKeys.outsourcedProviders.all(),
+    queryFn: fetchOutsourcedProviders,
+    staleTime: 15 * 60 * 1000,
+  });
 }
 
 export async function primeOutsourcedProvidersCache(): Promise<void> {
@@ -137,12 +153,13 @@ export async function primeOutsourcedProvidersCache(): Promise<void> {
   }
 }
 
-export function getActiveOutsourcedProviders(): OutsourcedProvider[] {
-  return cachedProviders.filter((p) => p.isActive);
+export function getCachedOutsourcedProviders(): OutsourcedProvider[] {
+  const fromQuery = queryClient.getQueryData<OutsourcedProvider[]>(queryKeys.outsourcedProviders.all());
+  return fromQuery && fromQuery.length > 0 ? fromQuery : cachedProviders;
 }
 
-export function getCachedOutsourcedProviders(): OutsourcedProvider[] {
-  return cachedProviders;
+export function getActiveOutsourcedProviders(): OutsourcedProvider[] {
+  return getCachedOutsourcedProviders().filter((p) => p.isActive);
 }
 
 export const OutsourcedProviderService = {
@@ -150,6 +167,8 @@ export const OutsourcedProviderService = {
     const res = await apiClient.post<{ data: Record<string, any> }>('/setup/outsourced-providers', toBackendPayload(values));
     const created = toProvider(res.data.data);
     cachedProviders = [created, ...cachedProviders];
+    queryClient.setQueryData(queryKeys.outsourcedProviders.all(), cachedProviders);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.outsourcedProviders.all() });
     return created;
   },
 
@@ -157,6 +176,8 @@ export const OutsourcedProviderService = {
     const res = await apiClient.patch<{ data: Record<string, any> }>(`/setup/outsourced-providers/${id}`, toBackendPayload(values));
     const updated = toProvider(res.data.data);
     cachedProviders = cachedProviders.map((p) => (p.id === id ? updated : p));
+    queryClient.setQueryData(queryKeys.outsourcedProviders.all(), cachedProviders);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.outsourcedProviders.all() });
     return updated;
   },
 
@@ -164,11 +185,15 @@ export const OutsourcedProviderService = {
     const res = await apiClient.post<{ data: Record<string, any> }>(`/setup/outsourced-providers/${id}/deactivate`);
     const updated = toProvider(res.data.data);
     cachedProviders = cachedProviders.map((p) => (p.id === id ? updated : p));
+    queryClient.setQueryData(queryKeys.outsourcedProviders.all(), cachedProviders);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.outsourcedProviders.all() });
     return updated;
   },
 
   async deleteProvider(id: string): Promise<void> {
     await apiClient.delete(`/setup/outsourced-providers/${id}`);
     cachedProviders = cachedProviders.filter((p) => p.id !== id);
+    queryClient.setQueryData(queryKeys.outsourcedProviders.all(), cachedProviders);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.outsourcedProviders.all() });
   },
 };

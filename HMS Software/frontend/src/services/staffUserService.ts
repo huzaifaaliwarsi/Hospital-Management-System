@@ -1,5 +1,7 @@
 import * as XLSX from 'xlsx';
 import apiClient from './apiClient';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '../queryClient';
 import { User } from '../types';
 import {
   StaffUser,
@@ -245,20 +247,38 @@ function getPortalUserId(u: StaffUser): string | undefined {
 
 let cachedStaffUsers: StaffUser[] = [];
 
-export async function fetchStaffUsers(): Promise<StaffUser[]> {
-  const rows: Record<string, any>[] = [];
-  let page = 1;
-  let totalPages = 1;
-  do {
-    const res = await apiClient.get<{ data: Record<string, any>[]; meta?: { pagination?: { totalPages: number } } }>(
-      '/staff', { params: { pageSize: 100, page } }
-    );
-    rows.push(...res.data.data);
-    totalPages = res.data.meta?.pagination?.totalPages ?? 1;
-    page += 1;
-  } while (page <= totalPages);
-  cachedStaffUsers = rows.map(toStaffUser);
-  return cachedStaffUsers;
+export async function fetchStaffUsers(options?: { forceFresh?: boolean }): Promise<StaffUser[]> {
+  if (options?.forceFresh) {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.staff.all() });
+  }
+  return queryClient.fetchQuery({
+    queryKey: queryKeys.staff.all(),
+    queryFn: async () => {
+      const rows: Record<string, any>[] = [];
+      let page = 1;
+      let totalPages = 1;
+      do {
+        const res = await apiClient.get<{ data: Record<string, any>[]; meta?: { pagination?: { totalPages: number } } }>(
+          '/staff', { params: { pageSize: 100, page } }
+        );
+        rows.push(...res.data.data);
+        totalPages = res.data.meta?.pagination?.totalPages ?? 1;
+        page += 1;
+      } while (page <= totalPages);
+      cachedStaffUsers = rows.map(toStaffUser);
+      return cachedStaffUsers;
+    },
+    staleTime: 10 * 60 * 1000, // 10 min freshness
+  });
+}
+
+/** Hook for components consuming staff users reactively */
+export function useStaffUsersQuery() {
+  return useQuery({
+    queryKey: queryKeys.staff.all(),
+    queryFn: () => fetchStaffUsers(),
+    staleTime: 10 * 60 * 1000,
+  });
 }
 
 export async function primeStaffUsersCache(): Promise<void> {
@@ -271,7 +291,8 @@ export async function primeStaffUsersCache(): Promise<void> {
 
 export class StaffUserService {
   static getStaffUsers(): StaffUser[] {
-    return cachedStaffUsers;
+    const fromQuery = queryClient.getQueryData<StaffUser[]>(queryKeys.staff.all());
+    return (fromQuery && fromQuery.length > 0) ? fromQuery : cachedStaffUsers;
   }
 
   static getStaffUserById(id: string): StaffUser | undefined {
@@ -391,7 +412,7 @@ export class StaffUserService {
         await apiClient.post(`/staff/${staffId}/deactivate`);
       }
 
-      await fetchStaffUsers();
+      await fetchStaffUsers({ forceFresh: true });
       const created = this.getStaffUserById(staffId);
       return { success: true, user: created };
     } catch (err: any) {
@@ -446,12 +467,12 @@ export class StaffUserService {
         try {
           await call();
         } catch (err: any) {
-          await fetchStaffUsers();
+          await fetchStaffUsers({ forceFresh: true });
           return { success: false, error: `Staff record updated, but ${label} failed — ${apiError(err, 'unknown error')}` };
         }
       }
 
-      await fetchStaffUsers();
+      await fetchStaffUsers({ forceFresh: true });
       const updated = this.getStaffUserById(id);
       return { success: true, user: updated };
     } catch (err: any) {
@@ -523,7 +544,7 @@ export class StaffUserService {
         password: values.password,
         role: KEY_TO_PORTAL_ROLE[values.assignedPortal],
       });
-      await fetchStaffUsers();
+      await fetchStaffUsers({ forceFresh: true });
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.response?.data?.error?.message || err?.message || 'Failed to grant portal access.' };
@@ -539,7 +560,7 @@ export class StaffUserService {
 
     try {
       await apiClient.delete(`/portal-users/${portalUserId}`);
-      await fetchStaffUsers();
+      await fetchStaffUsers({ forceFresh: true });
       return { success: true };
     } catch (err: any) {
       return {
@@ -592,7 +613,7 @@ export class StaffUserService {
         }
       }
 
-      await fetchStaffUsers();
+      await fetchStaffUsers({ forceFresh: true });
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Failed to update status.' };
@@ -611,7 +632,7 @@ export class StaffUserService {
     try {
       const portalUserId = getPortalUserId(existing);
       await apiClient.post(`/portal-users/${portalUserId}/reset-password`, { newPassword });
-      await fetchStaffUsers();
+      await fetchStaffUsers({ forceFresh: true });
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Failed to reset password.' };
@@ -668,7 +689,7 @@ export class StaffUserService {
   static async setClinicalAuth(id: string, username: string, password: string): Promise<{ success: boolean; error?: string }> {
     try {
       await apiClient.post(`/staff/${id}/clinical-auth`, { username, password });
-      await fetchStaffUsers();
+      await fetchStaffUsers({ forceFresh: true });
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.response?.data?.error?.message || err?.message || 'Failed to set clinical discharge credential.' };
@@ -679,7 +700,7 @@ export class StaffUserService {
   static async resetClinicalAuthPassword(id: string, password: string): Promise<{ success: boolean; error?: string }> {
     try {
       await apiClient.post(`/staff/${id}/clinical-auth/reset-password`, { password });
-      await fetchStaffUsers();
+      await fetchStaffUsers({ forceFresh: true });
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.response?.data?.error?.message || err?.message || 'Failed to reset clinical discharge password.' };
@@ -689,7 +710,7 @@ export class StaffUserService {
   static async setClinicalAuthActive(id: string, active: boolean): Promise<{ success: boolean; error?: string }> {
     try {
       await apiClient.post(`/staff/${id}/clinical-auth/${active ? 'activate' : 'deactivate'}`);
-      await fetchStaffUsers();
+      await fetchStaffUsers({ forceFresh: true });
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.response?.data?.error?.message || err?.message || 'Failed to update clinical discharge authorization status.' };
@@ -700,7 +721,7 @@ export class StaffUserService {
   static async deleteStaffUser(id: string, _currentUser: User | null): Promise<{ success: boolean; error?: string }> {
     try {
       await apiClient.delete(`/staff/${id}`);
-      await fetchStaffUsers();
+      await fetchStaffUsers({ forceFresh: true });
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Failed to delete staff account.' };
