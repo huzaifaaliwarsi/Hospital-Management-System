@@ -901,7 +901,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   );
 
   return (
-    <div className={cn('w-full flex flex-col gap-1 relative', className)}>
+    <div className={cn('w-full flex flex-col gap-1 relative', isOpen ? 'z-30' : '', className)}>
       {label && (
         <label className="text-xs font-semibold text-slate-700">
           {label} {required && <span className="text-rose-500">*</span>}
@@ -919,8 +919,8 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
       {isOpen && (
         <>
-          <div className="fixed inset-0 z-10" onClick={() => setIsOpen(false)} />
-          <div className="absolute top-full left-0 right-0 mt-1 z-20 bg-white rounded-lg border border-slate-200 shadow-xl py-1 max-h-56 flex flex-col">
+          <div className="fixed inset-0 z-20" onClick={() => setIsOpen(false)} />
+          <div className="absolute top-full left-0 right-0 mt-1 z-30 bg-white rounded-lg border border-slate-200 shadow-xl py-1 max-h-56 flex flex-col">
             <div className="p-2 border-b border-slate-100 flex items-center gap-1.5">
               <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
               <input

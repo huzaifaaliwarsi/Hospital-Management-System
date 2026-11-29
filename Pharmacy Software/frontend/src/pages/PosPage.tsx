@@ -150,7 +150,7 @@ export const PosPage: React.FC = () => {
   const setPosUI = usePharmacyUIStore((s) => s.setPosState);
   const resetPosCart = usePharmacyUIStore((s) => s.resetPosCart);
 
-  // TanStack Query for lightweight POS catalog (30s staleTime, 15s SWR background poll, instant revisit)
+  // TanStack Query for lightweight POS catalog (5-min freshness, zero aggressive background polling)
   const {
     data: allMedicines = [],
     isLoading: loadingMedicines,
@@ -158,8 +158,8 @@ export const PosPage: React.FC = () => {
   } = useQuery({
     queryKey: queryKeys.pos.catalog(),
     queryFn: () => pharmacyApi.getPosCatalog().then((rows) => rows.filter((r) => r.isActive)),
-    staleTime: 30 * 1000,
-    refetchInterval: 15 * 1000,
+    staleTime: 5 * 60 * 1000,
+    refetchInterval: false,
     refetchOnWindowFocus: true,
   });
 

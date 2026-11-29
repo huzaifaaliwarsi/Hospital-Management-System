@@ -29,6 +29,7 @@ export interface BackendMedicine {
   id: string;
   code: string;
   name: string;
+  genericName?: string | null;
   category?: string;
   unit: string;
   baseUnitId?: string;

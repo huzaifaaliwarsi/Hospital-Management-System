@@ -36,7 +36,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../../components/common/Modal';
 import { PanelBadge } from '../../components/common/PanelBadge';
-import { Select, NumberInput, TextInput, Textarea, Toggle, ServiceChecklist } from '../../components/forms/FormControls';
+import { Select, SearchableSelect, NumberInput, TextInput, Textarea, Toggle, ServiceChecklist } from '../../components/forms/FormControls';
 import { formatPKR } from '../../utils/formatters';
 import { useToast } from '../../context/ToastContext';
 import { DepartmentService, fetchDepartments } from '../../services/departmentService';
@@ -1369,27 +1369,28 @@ export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admi
                         <div key={idx} className="space-y-2 p-3 bg-slate-50/60 border border-slate-200/80 rounded-xl">
                           <div className="flex flex-col sm:flex-row sm:items-start gap-2.5">
                             <div className="flex-1">
-                              <Select
+                              <SearchableSelect
                                 label={idx === 0 ? 'Select Medicine from Pharmacy Stock' : undefined}
-                                placeholder="Choose medicine from pharmacy…"
+                                placeholder="Search & choose medicine from pharmacy…"
                                 options={medicines.map((m) => {
                                   const packNames = (m.packagingLevels || []).map((p) => p.unit?.name).filter(Boolean);
                                   const packInfo = packNames.length > 0 ? ` • ${packNames.join('/')}` : '';
+                                  const generic = m.genericName ? ` [${m.genericName}]` : '';
                                   return {
-                                    label: `${m.name}${m.code ? ` (${m.code})` : ''} — Stock: ${m.currentStock} ${m.unit || ''} (Rs. ${m.saleRate}${packInfo})`,
+                                    label: `${m.name}${generic}${m.code ? ` (${m.code})` : ''} — Stock: ${m.currentStock} ${m.unit || ''} (Rs. ${m.saleRate}${packInfo})`,
                                     value: m.id,
                                   };
                                 })}
                                 value={line.medicineId}
-                                onChange={(e) => {
-                                  const chosenMed = medicines.find((m) => m.id === e.target.value);
+                                onChange={(val) => {
+                                  const chosenMed = medicines.find((m) => m.id === val);
                                   const units = getAvailableUnitsForMedicine(chosenMed);
                                   const defaultUnit = units[0]?.value || chosenMed?.unit || 'Unit';
                                   const defaultConv = units[0]?.conversionToBase ?? 1;
                                   const defaultOverride = units[0]?.overrideSaleRate ?? null;
                                   const next = [...pharmLines];
                                   next[idx] = {
-                                    medicineId: e.target.value,
+                                    medicineId: val,
                                     requestedQuantity: next[idx]?.requestedQuantity || 1,
                                     unit: defaultUnit,
                                     conversionToBase: defaultConv,

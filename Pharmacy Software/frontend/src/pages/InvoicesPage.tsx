@@ -91,7 +91,7 @@ export const InvoicesPage: React.FC = () => {
         transactions: true,
       }),
     placeholderData: (prev) => prev,
-    staleTime: 30 * 1000,
+    staleTime: 60 * 1000,
   });
 
   const rows = queryResult?.items || [];

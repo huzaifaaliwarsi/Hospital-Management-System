@@ -118,7 +118,7 @@ export const MedicinesPage: React.FC<{ canEdit: boolean; onNavigate?: (page: str
     });
   }, [currentPage, pageSize, searchInput, categoryInput, stockStatusInput, unitInput, appliedFilters, inResultSearch, sortField, sortOrder, setMedicinesUI]);
 
-  // TanStack Query for formulary catalog (with 1-min staleTime, background SWR, instant revisit)
+  // TanStack Query for formulary catalog (5-min staleTime, background SWR, instant repeat revisit)
   const {
     data: rows = [],
     isLoading: loading,
@@ -126,7 +126,7 @@ export const MedicinesPage: React.FC<{ canEdit: boolean; onNavigate?: (page: str
   } = useQuery({
     queryKey: queryKeys.medicines.paginated({ search: appliedFilters.search || undefined }),
     queryFn: () => pharmacyApi.listMedicines(appliedFilters.search || undefined),
-    staleTime: 60 * 1000,
+    staleTime: 5 * 60 * 1000,
   });
 
   // Reference units catalog (15 min staleTime)
