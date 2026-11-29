@@ -84,9 +84,10 @@ export async function fetchEligibleReceivers(): Promise<EligibleReceiver[]> {
   }
 }
 
-export async function fetchMySettlements(filters?: { preset?: string; fromDate?: string; toDate?: string; status?: string }): Promise<SettlementRecord[]> {
+export async function fetchMySettlements(filters?: { signal?: AbortSignal; preset?: string; fromDate?: string; toDate?: string; status?: string }): Promise<SettlementRecord[]> {
   try {
-    const res = await apiClient.get<{ data: Record<string, any>[] }>('/cash/settlements', { params: filters });
+    const { signal, ...params } = filters || {};
+    const res = await apiClient.get<{ data: Record<string, any>[] }>('/cash/settlements', { params, signal });
     return res.data.data.map(toSettlementRecord);
   } catch (err) {
     throw new Error(toErrorMessage(err));

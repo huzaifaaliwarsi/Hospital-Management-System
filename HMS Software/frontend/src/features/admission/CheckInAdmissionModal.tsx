@@ -32,7 +32,7 @@ export const CheckInAdmissionModal: React.FC<CheckInAdmissionModalProps> = ({ ad
 
   // The shared bed cache is primed once, fire-and-forget, at login — re-fetch here so this
   // modal always reflects the DB's current bed state instead of a possibly-empty/stale snapshot.
-  const bedQuery = useQuery({ ...fetchWardHierarchyOptions(), staleTime: 0, refetchInterval: 5000, refetchOnWindowFocus: true });
+  const bedQuery = useQuery({ ...fetchWardHierarchyOptions(), staleTime: 0, refetchInterval: 5000, refetchOnWindowFocus: 'always' });
   const allBeds = bedQuery.data?.beds || [];
 
   useEffect(() => {
@@ -96,6 +96,8 @@ export const CheckInAdmissionModal: React.FC<CheckInAdmissionModalProps> = ({ ad
     setIsSaving(true);
     setError(null);
     try {
+      await bedQuery.refetch({ throwOnError: true });
+      // Availability shown here is advisory; the POST atomically validates allocation.
       await checkInAdmission(admission.id, { bedId, notes: notes.trim() || undefined, transferReason: transferReason.trim() || undefined });
       toast.success(`${admission.patientName} checked in.`);
       onCheckedIn();

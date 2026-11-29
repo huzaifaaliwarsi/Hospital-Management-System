@@ -23,3 +23,12 @@ export const endSession = () => changeSession('anonymous', 'public', true);
 export function scopedKey<T extends readonly unknown[]>(parts: T) {
   return ['session', scope.userId, scope.portal, scope.generation, ...parts] as const;
 }
+
+/** A storage event must retire this tab without deleting another tab's new session. */
+export function isForeignSession(value: string | null, userId: string, loginTime?: string): boolean {
+  try {
+    const saved = value ? JSON.parse(value) : null;
+    if (!saved || (saved.userId || saved.user?.id) !== userId) return true;
+    return Boolean(loginTime && saved.loginTime && loginTime !== saved.loginTime);
+  } catch { return true; }
+}

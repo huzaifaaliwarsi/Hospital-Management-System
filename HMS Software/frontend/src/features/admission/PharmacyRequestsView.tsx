@@ -111,7 +111,7 @@ export const PharmacyRequestsView: React.FC = () => {
   const requests = useQuery({
     queryKey: queryKeys.pharmacyBridge.requests({ status: statusFilter }),
     queryFn: async ({ signal }) => (await pharmacyApiService.getInpatientRequests(statusFilter || undefined, undefined, signal)).map(toRow),
-    staleTime: 5000, refetchInterval: 5000, refetchOnWindowFocus: true,
+    staleTime: 5000, refetchInterval: 5000, refetchOnWindowFocus: 'always',
   });
   const rows = requests.data || [];
   const isLoading = requests.isPending;
@@ -363,7 +363,6 @@ export const PharmacyRequestsView: React.FC = () => {
           admissionId={detailId}
           initialTab="pharmacy"
           onClose={() => setDetailId(null)}
-          onChanged={() => load()}
         />
       )}
     </div>

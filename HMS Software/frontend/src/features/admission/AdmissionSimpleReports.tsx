@@ -109,7 +109,7 @@ export const CensusBedReportView: React.FC = () => {
       filenamePrefix="Inpatient_Census_Beds"
       noDateFilter
       queryScope={filters}
-      fetchReport={() => fetchCensusBeds(filters)}
+      fetchReport={({ signal }) => fetchCensusBeds(filters, signal)}
       onResetExtraFilters={reset}
       noTotalColumns={['Hospital Due']}
       extraFilters={

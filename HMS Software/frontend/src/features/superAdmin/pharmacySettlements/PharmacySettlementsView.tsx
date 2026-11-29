@@ -42,7 +42,7 @@ export const PharmacySettlementsView: React.FC = () => {
   const [remarks, setRemarks] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const settlementQuery = useQuery({ ...fetchPharmacySettlementsOptions(), refetchInterval: 6000, refetchIntervalInBackground: false, refetchOnWindowFocus: true });
+  const settlementQuery = useQuery({ ...fetchPharmacySettlementsOptions(), refetchInterval: 6000, refetchIntervalInBackground: false, refetchOnWindowFocus: 'always' });
   const settlements = settlementQuery.data || [];
   const isLoading = settlementQuery.isPending;
   const loadError = settlementQuery.error?.message || null;
@@ -118,7 +118,6 @@ export const PharmacySettlementsView: React.FC = () => {
       }
       toast.success(`Released ${formatPKR(releaseAmount)} to Pharmacy for ${activeRow.pharmacyInvoiceNumber}.`);
       setActiveRow(null);
-      await load();
     } catch (err: any) {
       const msg = err?.response?.data?.error?.message || err?.message || 'Failed to release settlement.';
       if (err?.response?.data?.error?.details?.paymentNotPosted === true) {

@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { stockItemsOptions } from '../../services/inventoryApiService';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Package, AlertTriangle, AlertCircle, CheckCircle2, Layers, MapPin, Eye, Edit2, SlidersHorizontal, Plus, Lock, Building2, CreditCard, Trash2 } from 'lucide-react';
 import { DataTable } from '../../components/tables/DataTable';
@@ -65,12 +67,13 @@ export const STORE_LOCATIONS = [
 export const StockOverviewView: React.FC = () => {
   const toast = useToast();
 
-  const [items, setItems] = useState<BackendStockItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   // Filters
   const [search, setSearch] = useState('');
+  const directoryQuery = useQuery(stockItemsOptions(search || undefined));
+  const items = directoryQuery.data || [];
+  const loading = directoryQuery.isPending;
+  const error = directoryQuery.error?.message || null;
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [selectedLocation, setSelectedLocation] = useState<string>('ALL');
@@ -135,17 +138,7 @@ export const StockOverviewView: React.FC = () => {
   const [deleteItem, setDeleteItem] = useState<BackendStockItem | null>(null);
   const [deletingItem, setDeletingItem] = useState(false);
 
-  const load = () => {
-    setLoading(true);
-    setError(null);
-    inventoryApiService
-      .getStockItems(search || undefined)
-      .then(setItems)
-      .catch((e) => setError(toErrorMessage(e)))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(load, [search]);
+  const load = () => { void directoryQuery.refetch(); };
 
   // Derived Category Lists
   const allCategories = useMemo(() => {
@@ -389,7 +382,6 @@ export const StockOverviewView: React.FC = () => {
         }
       }
       setIsFormOpen(false);
-      load();
     } catch (e) {
       toast.error(toErrorMessage(e), editingItem ? 'Update Failed' : 'Create Failed');
     } finally {
@@ -454,7 +446,6 @@ export const StockOverviewView: React.FC = () => {
     try {
       await inventoryApiService.updateStockItem(item.id, { isActive: !item.isActive });
       toast.success(`${item.name} is now ${item.isActive ? 'Inactive' : 'Active'}.`, 'Status Updated');
-      load();
     } catch (e) {
       toast.error(toErrorMessage(e), 'Status Update Failed');
     }
@@ -467,7 +458,6 @@ export const StockOverviewView: React.FC = () => {
       await inventoryApiService.deleteStockItem(deleteItem.id);
       toast.success(`"${deleteItem.name}" (${deleteItem.code}) has been deleted.`, 'Item Deleted');
       setDeleteItem(null);
-      load();
     } catch (e) {
       toast.error(toErrorMessage(e), 'Delete Failed');
     } finally {

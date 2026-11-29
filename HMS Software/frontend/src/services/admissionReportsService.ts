@@ -10,18 +10,19 @@ import type { ReportDatePreset, ReportResult } from '../components/reports/Gener
  * these are case lifecycle, bed and read-only financial status only.
  */
 
-type RangeParams = { preset: ReportDatePreset; fromDate?: string; toDate?: string };
+type RangeParams = { preset: ReportDatePreset; fromDate?: string; toDate?: string; signal?: AbortSignal };
 
 /** Filter-row values keyed by backend query param — empty string means "All" and is dropped. */
 export type ReportFilters = Record<string, string | undefined>;
 
 function params(range: RangeParams, extra?: ReportFilters) {
-  return { preset: range.preset, ...(range.preset === 'custom' && range.fromDate ? { fromDate: range.fromDate } : {}), ...(range.preset === 'custom' && range.toDate ? { toDate: range.toDate } : {}), ...Object.fromEntries(Object.entries(extra ?? {}).filter(([, v]) => v)) };
+  return { signal: range.signal, preset: range.preset, ...(range.preset === 'custom' && range.fromDate ? { fromDate: range.fromDate } : {}), ...(range.preset === 'custom' && range.toDate ? { toDate: range.toDate } : {}), ...Object.fromEntries(Object.entries(extra ?? {}).filter(([, v]) => v)) };
 }
 
 async function get<T>(url: string, query: Record<string, any>): Promise<T> {
   try {
-    const res = await apiClient.get<{ data: T }>(url, { params: query });
+    const { signal, ...queryParams } = query;
+    const res = await apiClient.get<{ data: T }>(url, { params: queryParams, signal });
     return res.data.data;
   } catch (err) {
     throw new Error(toErrorMessage(err));
@@ -87,7 +88,7 @@ export interface CensusRow {
   dischargeReady: boolean;
 }
 
-export async function fetchInpatientCensus(filters?: { departmentId?: string; wardId?: string }): Promise<ReportResult<CensusRow>> {
+export async function fetchInpatientCensus(filters?: { departmentId?: string; wardId?: string; signal?: AbortSignal }): Promise<ReportResult<CensusRow>> {
   const d = await get<any>('/reports/admission/census', filters || {});
   return {
     periodLabel: `As of ${formatDateTimeDDMMYYYY(d.asOf)}`,
@@ -104,7 +105,7 @@ export interface BedOccupancyRow {
   occupancyPercent: number;
 }
 
-export async function fetchBedOccupancy(filters?: { departmentId?: string; wardId?: string }): Promise<ReportResult<BedOccupancyRow>> {
+export async function fetchBedOccupancy(filters?: { departmentId?: string; wardId?: string; signal?: AbortSignal }): Promise<ReportResult<BedOccupancyRow>> {
   const d = await get<any>('/reports/admission/bed-occupancy', filters || {});
   return {
     kpis: [
@@ -287,8 +288,8 @@ export interface CensusBedRow {
 }
 
 /** #3 Inpatient Census / Bed — one row per bed, occupant as of `asOf` (blank = now). */
-export async function fetchCensusBeds(filters?: ReportFilters): Promise<ReportResult<CensusBedRow>> {
-  const d = await get<any>('/reports/admission/census-beds', params({ preset: 'today' }, filters));
+export async function fetchCensusBeds(filters?: ReportFilters, signal?: AbortSignal): Promise<ReportResult<CensusBedRow>> {
+  const d = await get<any>('/reports/admission/census-beds', params({ preset: 'today', signal }, filters));
   return {
     periodLabel: `${d.periodLabel} · ${d.summary.occupied} occupied / ${d.summary.available} available of ${d.summary.totalBeds}`,
     rows: d.rows.map((r: any) => ({ ...r, admittedAt: r.admittedAt ? formatDateTimeDDMMYYYY(r.admittedAt) : null, hospitalDue: Number(r.hospitalDue) })),

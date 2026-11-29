@@ -223,9 +223,8 @@ export class AdminUserService {
       await apiClient.post(`/portal-users/${created.id}/status`, { status: 'SUSPENDED' });
       created.status = 'SUSPENDED';
     }
-    cachedAdminUsers = [created, ...cachedAdminUsers];
-    queryClient.setQueryData(queryKeys.adminUsers(), cachedAdminUsers);
-    await queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers() });
+    cachedAdminUsers = [created, ...cachedAdminUsers.filter(user => user.id !== created.id)];
+    await fetchAdminUsers();
     return created;
   }
 
@@ -252,8 +251,7 @@ export class AdminUserService {
     }
 
     cachedAdminUsers = cachedAdminUsers.map((u) => (u.id === id ? updated : u));
-    queryClient.setQueryData(queryKeys.adminUsers(), cachedAdminUsers);
-    await queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers() });
+    await fetchAdminUsers();
     return updated;
   }
 
@@ -273,8 +271,7 @@ export class AdminUserService {
     const res = await apiClient.post<{ data: Record<string, any> }>(`/portal-users/${id}/reset-password`, { newPassword });
     const updated = toAdminUser(res.data.data);
     cachedAdminUsers = cachedAdminUsers.map((u) => (u.id === id ? updated : u));
-    queryClient.setQueryData(queryKeys.adminUsers(), cachedAdminUsers);
-    await queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers() });
+    await fetchAdminUsers();
     return { success: true, message: 'Temporary password updated successfully.' };
   }
 
@@ -286,8 +283,7 @@ export class AdminUserService {
     });
     const updated = toAdminUser(res.data.data);
     cachedAdminUsers = cachedAdminUsers.map((u) => (u.id === id ? updated : u));
-    queryClient.setQueryData(queryKeys.adminUsers(), cachedAdminUsers);
-    await queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers() });
+    await fetchAdminUsers();
     return { success: true, user: updated };
   }
 
@@ -297,8 +293,7 @@ export class AdminUserService {
     try {
       await apiClient.delete(`/portal-users/${id}`);
       cachedAdminUsers = cachedAdminUsers.filter((u) => u.id !== id);
-      queryClient.setQueryData(queryKeys.adminUsers(), cachedAdminUsers);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.adminUsers() });
+      await fetchAdminUsers();
       return { success: true };
     } catch (err: any) {
       return { success: false, message: err?.message || 'Failed to delete administrative account.' };

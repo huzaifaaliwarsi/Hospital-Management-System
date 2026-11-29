@@ -39,7 +39,7 @@ export interface GenericReportViewProps<T> {
   filenamePrefix: string;
   columns: ExportColumn<T>[];
   queryScope?: Record<string, unknown>;
-  fetchReport: (range: { preset: ReportDatePreset; fromDate?: string; toDate?: string }) => Promise<ReportResult<T>>;
+  fetchReport: (range: { preset: ReportDatePreset; fromDate?: string; toDate?: string; signal?: AbortSignal }) => Promise<ReportResult<T>>;
   rowKey: (row: T, index: number) => string;
   /** Renders a table cell for on-screen display; defaults to the export column's `cell`. Lets a report add badges/links the plain export text can't carry. */
   renderCell?: (col: ExportColumn<T>, row: T) => React.ReactNode;
@@ -131,12 +131,14 @@ export function GenericReportView<T>({
   const reportQuery = useQuery({
     queryKey: queryKeys.reports.financial(`view:${filenamePrefix}`, { range: applied.range, filters: applied.scope }),
     queryFn: async ({ signal }) => {
-      const data = await applied.fetcher(applied.range);
+      const data = await applied.fetcher({ ...applied.range, signal });
       signal.throwIfAborted();
       return data;
     },
     staleTime: noDateFilter ? 5000 : 15_000,
     refetchInterval: noDateFilter ? 5000 : false,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: noDateFilter ? 'always' : false,
   });
   const result = reportQuery.data || null;
   const isLoading = reportQuery.isPending;
@@ -165,7 +167,7 @@ export function GenericReportView<T>({
   // as soon as it opens — no click required. Filter/Reset are for changing
   // the criteria afterward, not for the first load.
   useEffect(() => {
-    if (reloadTick) setApplied({ range, scope: queryScope, fetcher: fetchReport });
+    if (reloadTick) void applyFilter();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadTick]);
 

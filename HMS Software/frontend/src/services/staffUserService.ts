@@ -411,7 +411,7 @@ export class StaffUserService {
         await apiClient.post(`/staff/${staffId}/deactivate`);
       }
 
-      await fetchStaffUsers({ forceFresh: true });
+      await fetchStaffUsers();
       const created = this.getStaffUserById(staffId);
       return { success: true, user: created };
     } catch (err: any) {
@@ -466,12 +466,12 @@ export class StaffUserService {
         try {
           await call();
         } catch (err: any) {
-          await fetchStaffUsers({ forceFresh: true });
+          await fetchStaffUsers();
           return { success: false, error: `Staff record updated, but ${label} failed â€” ${apiError(err, 'unknown error')}` };
         }
       }
 
-      await fetchStaffUsers({ forceFresh: true });
+      await fetchStaffUsers();
       const updated = this.getStaffUserById(id);
       return { success: true, user: updated };
     } catch (err: any) {
@@ -543,7 +543,7 @@ export class StaffUserService {
         password: values.password,
         role: KEY_TO_PORTAL_ROLE[values.assignedPortal],
       });
-      await fetchStaffUsers({ forceFresh: true });
+      await fetchStaffUsers();
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.response?.data?.error?.message || err?.message || 'Failed to grant portal access.' };
@@ -559,7 +559,7 @@ export class StaffUserService {
 
     try {
       await apiClient.delete(`/portal-users/${portalUserId}`);
-      await fetchStaffUsers({ forceFresh: true });
+      await fetchStaffUsers();
       return { success: true };
     } catch (err: any) {
       return {
@@ -612,7 +612,7 @@ export class StaffUserService {
         }
       }
 
-      await fetchStaffUsers({ forceFresh: true });
+      await fetchStaffUsers();
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Failed to update status.' };
@@ -631,7 +631,7 @@ export class StaffUserService {
     try {
       const portalUserId = getPortalUserId(existing);
       await apiClient.post(`/portal-users/${portalUserId}/reset-password`, { newPassword });
-      await fetchStaffUsers({ forceFresh: true });
+      await fetchStaffUsers();
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Failed to reset password.' };
@@ -688,7 +688,7 @@ export class StaffUserService {
   static async setClinicalAuth(id: string, username: string, password: string): Promise<{ success: boolean; error?: string }> {
     try {
       await apiClient.post(`/staff/${id}/clinical-auth`, { username, password });
-      await fetchStaffUsers({ forceFresh: true });
+      await fetchStaffUsers();
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.response?.data?.error?.message || err?.message || 'Failed to set clinical discharge credential.' };
@@ -699,7 +699,7 @@ export class StaffUserService {
   static async resetClinicalAuthPassword(id: string, password: string): Promise<{ success: boolean; error?: string }> {
     try {
       await apiClient.post(`/staff/${id}/clinical-auth/reset-password`, { password });
-      await fetchStaffUsers({ forceFresh: true });
+      await fetchStaffUsers();
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.response?.data?.error?.message || err?.message || 'Failed to reset clinical discharge password.' };
@@ -709,7 +709,7 @@ export class StaffUserService {
   static async setClinicalAuthActive(id: string, active: boolean): Promise<{ success: boolean; error?: string }> {
     try {
       await apiClient.post(`/staff/${id}/clinical-auth/${active ? 'activate' : 'deactivate'}`);
-      await fetchStaffUsers({ forceFresh: true });
+      await fetchStaffUsers();
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.response?.data?.error?.message || err?.message || 'Failed to update clinical discharge authorization status.' };
@@ -720,7 +720,7 @@ export class StaffUserService {
   static async deleteStaffUser(id: string, _currentUser: User | null): Promise<{ success: boolean; error?: string }> {
     try {
       await apiClient.delete(`/staff/${id}`);
-      await fetchStaffUsers({ forceFresh: true });
+      await fetchStaffUsers();
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Failed to delete staff account.' };

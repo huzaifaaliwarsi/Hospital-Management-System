@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { suppliersOptions } from '../../services/inventoryApiService';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Building2, CreditCard, ExternalLink, CheckCircle2, AlertCircle, Phone, MapPin, User, FileText, ArrowRight, Lock, Trash2, AlertTriangle } from 'lucide-react';
 import { DataTable } from '../../components/tables/DataTable';
@@ -34,12 +36,13 @@ export const SupplierDirectoryView: React.FC = () => {
   const { navigate } = useRouter();
   const toast = useToast();
 
-  const [suppliers, setSuppliers] = useState<BackendSupplier[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   // Filters
   const [search, setSearch] = useState('');
+  const directoryQuery = useQuery(suppliersOptions(search || undefined));
+  const suppliers = directoryQuery.data || [];
+  const loading = directoryQuery.isPending;
+  const error = directoryQuery.error?.message || null;
   const [selectedTerms, setSelectedTerms] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
 
@@ -70,17 +73,7 @@ export const SupplierDirectoryView: React.FC = () => {
   const [deleteTarget, setDeleteTarget] = useState<BackendSupplier | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const load = () => {
-    setLoading(true);
-    setError(null);
-    inventoryApiService
-      .getSuppliers(search || undefined)
-      .then(setSuppliers)
-      .catch((e) => setError(toErrorMessage(e)))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(load, [search]);
+  const load = () => { void directoryQuery.refetch(); };
 
   // Distinct terms from suppliers list
   const allTerms = useMemo(() => {
@@ -273,7 +266,6 @@ export const SupplierDirectoryView: React.FC = () => {
         toast.success(`Supplier "${form.name}" added to vendor directory.`, 'Supplier Added');
       }
       setIsFormOpen(false);
-      load();
     } catch (e) {
       toast.error(toErrorMessage(e), editing ? 'Update Failed' : 'Create Failed');
     } finally {
@@ -285,7 +277,6 @@ export const SupplierDirectoryView: React.FC = () => {
     try {
       await inventoryApiService.updateSupplier(s.id, { isActive: !s.isActive });
       toast.success(`${s.name} marked as ${s.isActive ? 'Inactive' : 'Active'}.`, 'Status Changed');
-      load();
     } catch (e) {
       toast.error(toErrorMessage(e), 'Status Change Failed');
     }
@@ -304,7 +295,6 @@ export const SupplierDirectoryView: React.FC = () => {
       });
       toast.success(`Payment of ${formatPKR(payAmount)} recorded for ${paySupplier.name}.`, 'Payment Successful');
       setPaySupplier(null);
-      load();
     } catch (e) {
       toast.error(toErrorMessage(e), 'Payment Failed');
     } finally {
@@ -320,7 +310,6 @@ export const SupplierDirectoryView: React.FC = () => {
       toast.success(`Supplier "${deleteTarget.name}" deleted successfully.`, 'Supplier Deleted');
       setDeleteTarget(null);
       if (detailSupplier?.id === deleteTarget.id) setDetailSupplier(null);
-      load();
     } catch (e) {
       toast.error(toErrorMessage(e), 'Delete Failed');
     } finally {

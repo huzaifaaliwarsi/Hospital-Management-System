@@ -183,9 +183,8 @@ export async function createCorporatePanel(values: CorporatePanelFormValues): Pr
     isActive: values.isActive,
   });
   const created = toCorporatePanel(res.data.data);
-  cachedPanels = [created, ...cachedPanels];
-  queryClient.setQueryData(queryKeys.panels.all(), cachedPanels);
-  await queryClient.invalidateQueries({ queryKey: queryKeys.panels.all() });
+  cachedPanels = [created, ...cachedPanels.filter(p => p.id !== created.id)];
+  await fetchCorporatePanels();
   return created;
 }
 
@@ -211,8 +210,7 @@ export async function updateCorporatePanel(id: string, values: CorporatePanelFor
   });
   const updated = toCorporatePanel(res.data.data);
   cachedPanels = cachedPanels.map((p) => (p.id === id ? updated : p));
-  queryClient.setQueryData(queryKeys.panels.all(), cachedPanels);
-  await queryClient.invalidateQueries({ queryKey: queryKeys.panels.all() });
+  await fetchCorporatePanels();
   return updated;
 }
 
@@ -221,8 +219,7 @@ export async function toggleCorporatePanelStatus(id: string, isActive: boolean):
   const res = await apiClient.patch<{ data: Record<string, any> }>(`/setup/corporate-panels/${id}`, { isActive });
   const updated = toCorporatePanel(res.data.data);
   cachedPanels = cachedPanels.map((p) => (p.id === id ? updated : p));
-  queryClient.setQueryData(queryKeys.panels.all(), cachedPanels);
-  await queryClient.invalidateQueries({ queryKey: queryKeys.panels.all() });
+  await fetchCorporatePanels();
   return updated;
 }
 
@@ -234,8 +231,7 @@ export async function replaceDiscountRules(
   const res = await apiClient.put<{ data: Record<string, any>[] }>(`/setup/corporate-panels/${id}/discount-rules`, { rules });
   const discountRules = res.data.data.map(toPanelRule);
   cachedPanels = cachedPanels.map((p) => (p.id === id ? { ...p, discountRules } : p));
-  queryClient.setQueryData(queryKeys.panels.all(), cachedPanels);
-  await queryClient.invalidateQueries({ queryKey: queryKeys.panels.all() });
+  await fetchCorporatePanels();
   return discountRules;
 }
 
@@ -243,8 +239,7 @@ export async function replaceDiscountRules(
 export async function deleteCorporatePanel(id: string): Promise<void> {
   await apiClient.delete(`/setup/corporate-panels/${id}`);
   cachedPanels = cachedPanels.filter((p) => p.id !== id);
-  queryClient.setQueryData(queryKeys.panels.all(), cachedPanels);
-  await queryClient.invalidateQueries({ queryKey: queryKeys.panels.all() });
+  await fetchCorporatePanels();
 }
 
 function toPanelRule(r: Record<string, any>): PanelDiscountRule {

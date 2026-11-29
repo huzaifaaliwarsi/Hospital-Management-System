@@ -1,3 +1,5 @@
+import { queryKeys } from '../queryClient';
+import { liveQueryPolicy } from '../liveQueryPolicy';
 import { apiClient } from './apiClient';
 
 export interface NotificationItem {
@@ -69,3 +71,10 @@ export const notificationService = {
     }
   },
 };
+
+export const notificationQueryOptions = (portal: string, userId?: string) => ({
+  queryKey: queryKeys.notifications.list(portal, userId),
+  queryFn: ({ signal }: { signal: AbortSignal }) => notificationService.getNotifications(portal, signal),
+  staleTime: 5000,
+  ...liveQueryPolicy(5000),
+});

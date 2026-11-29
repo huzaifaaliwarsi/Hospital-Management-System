@@ -57,7 +57,7 @@ export const AdmissionDashboard: React.FC = () => {
   const { currentUser } = useAuth();
 
   const admissionQuery = useQuery(fetchAdmissionsOptions());
-  const hierarchyQuery = useQuery({ ...fetchWardHierarchyOptions(), refetchInterval: 5000 });
+  const hierarchyQuery = useQuery({ ...fetchWardHierarchyOptions(), refetchInterval: 5000, refetchIntervalInBackground: false, refetchOnWindowFocus: 'always' });
   const admissions = admissionQuery.data || [];
   const hierarchy = hierarchyQuery.data || { wards: [], rooms: [], beds: [] };
   const isLoading = admissionQuery.isPending || hierarchyQuery.isPending;
@@ -714,7 +714,6 @@ export const AdmissionDashboard: React.FC = () => {
         <AdmissionDetailModal
           admissionId={detailAdmissionId}
           onClose={() => setDetailAdmissionId(null)}
-          onChanged={load}
         />
       )}
     </div>

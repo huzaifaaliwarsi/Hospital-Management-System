@@ -1,3 +1,4 @@
+import { scopedKey } from '../sessionScope';
 import { getSessionScope } from '../sessionScope';
 import apiClient from './apiClient';
 import { toErrorMessage } from '../utils/apiErrors';
@@ -396,14 +397,29 @@ export const frontdeskApiService = {
 
   /** `GET /cash/balance-sheet` (§4.9). No params = the live unsettled shift (what settlement uses); pass a period for the historical Balance Sheet view. */
   async getCashBalance(period?: { preset: string; fromDate?: string; toDate?: string }) {
-    return queryClient.fetchQuery({
-      queryKey: [...queryKeys.cash.balance(getSessionScope().userId), period || {}],
-      // Settlement callers always receive an authoritative read; concurrent reads still deduplicate.
-      staleTime: 0,
-      queryFn: async ({ signal }: { signal: AbortSignal }) => {
-        const res = await apiClient.get<{ data: any }>('/cash/balance-sheet', { params: period, signal });
-        return res.data.data;
-      },
-    });
+    return queryClient.fetchQuery(cashBalanceOptions(period));
   },
 };
+
+export const cashBalanceOptions = (period?: { preset?: string; fromDate?: string; toDate?: string }) => ({
+  queryKey: [...queryKeys.cash.balance(getSessionScope().userId), period || {}],
+  staleTime: 0,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const res = await apiClient.get<{ data: any }>('/cash/balance-sheet', { params: period, signal });
+    return res.data.data;
+  },
+});
+export const appointmentListOptions = (filters?: ListAppointmentsFilters) => ({
+  queryKey: scopedKey(['appointments', filters || {}]), staleTime: 15_000,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const res = await apiClient.get<{ data: Record<string, any>[] }>('/appointments', { params: filters, signal });
+    return res.data.data.map(toAppointmentRecord);
+  },
+});
+export const rawInvoiceListOptions = (search?: string, status?: string) => ({
+  queryKey: [...queryKeys.invoices.all(), 'raw-list', { search, status }], staleTime: 15_000,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const res = await apiClient.get<{ data: BackendInvoice[] }>('/invoices', { params: { search, status }, signal });
+    return res.data.data;
+  },
+});

@@ -22,7 +22,7 @@ import {
 import { User, PortalType } from '../../types';
 import { HOSPITAL_INFO, SOFTWARE_PROVIDER } from '../../constants';
 import { PORTAL_CONFIGS } from '../../constants/portalNavigations';
-import { notificationService, NotificationItem } from '../../services/notificationService';
+import { notificationService, notificationQueryOptions, NotificationItem } from '../../services/notificationService';
 import { useRouter } from '../../context/RouterContext';
 import { useToast } from '../../context/ToastContext';
 import { PortalKey } from '../../types';
@@ -93,11 +93,7 @@ export const Header: React.FC<HeaderProps> = ({
     return () => clearInterval(timer);
   }, []);
 
-  const notificationQuery = useQuery({
-    queryKey: queryKeys.notifications.list(activePortal, user?.id),
-    queryFn: ({ signal }) => notificationService.getNotifications(activePortal, signal),
-    staleTime: 5000, refetchInterval: 5000, refetchOnWindowFocus: true,
-  });
+  const notificationQuery = useQuery(notificationQueryOptions(activePortal, user?.id));
   useEffect(() => {
     const data = notificationQuery.data;
     if (!data) return;
@@ -159,13 +155,13 @@ export const Header: React.FC<HeaderProps> = ({
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const markAllAsRead = async () => {
-    await notificationService.markAllAsRead(activePortal);
+    if (!await notificationService.markAllAsRead(activePortal)) return;
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
   const handleNotificationClick = async (notif: NotificationItem) => {
     if (!notif.read) {
-      await notificationService.markAsRead(notif.id);
+      if (!await notificationService.markAsRead(notif.id)) return;
       setNotifications((prev) =>
         prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
       );

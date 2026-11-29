@@ -341,7 +341,7 @@ export const StaffPayrollCommissionReport: React.FC = () => {
       compact
       noDateFilter
       queryScope={filters}
-      fetchReport={() => fetchStaffPayrollCommission(filters)}
+      fetchReport={({ signal }) => fetchStaffPayrollCommission(filters, signal)}
       onResetExtraFilters={reset}
       extraFilters={
         <>

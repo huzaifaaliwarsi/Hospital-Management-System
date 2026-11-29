@@ -1,4 +1,4 @@
-import { changeSession, endSession } from '../sessionScope';
+import { changeSession, endSession, isForeignSession } from '../sessionScope';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, PortalKey, StaffAccount, UserSession, AccountabilityAuditTrace } from '../types';
 import { StaffPortalKey } from '../types/staffUser';
@@ -210,9 +210,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [session, setSession] = useState<UserSession | null>(initialAuth?.session || null);
   const [activePortal, setActivePortal] = useState<PortalKey>(initialAuth?.portal || 'super-admin');
 
+  const ownsStoredSession = React.useRef(true);
+
   // Immediately persist normalized session or clear invalid state
   useEffect(() => {
     try {
+      if (!ownsStoredSession.current) return;
       if (currentUser && session) {
         localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(currentUser));
         localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify(session));
@@ -241,19 +244,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       primeOutsourcedProvidersCache();
       primePatientRegistryCache();
     }
-  }, [currentUser?.id]);
+  }, [currentUser?.id, activePortal]);
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== STORAGE_KEY_SESSION || !currentUser) return;
-      try {
-        const saved = event.newValue ? JSON.parse(event.newValue) : null;
-        if (!saved || (saved.userId || saved.user?.id) !== currentUser.id) logout();
-      } catch { logout(); }
+      if ((event.key !== null && event.key !== STORAGE_KEY_SESSION) || !currentUser) return;
+      if (isForeignSession(event.newValue, currentUser.id, session?.loginTime)) {
+        ownsStoredSession.current = false;
+        endSession();
+        setCurrentUser(null);
+        setSession(null);
+      }
+
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [currentUser?.id]);
+  }, [currentUser?.id, session?.loginTime]);
 
   const hasPortalAccess = (portalKey: PortalKey): boolean => {
     if (!currentUser) return false;
@@ -326,7 +332,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         token: backendAuth.accessToken,
       };
 
-      changeSession(authenticatedUser.id, targetPortal);
+      ownsStoredSession.current = true;
+      changeSession(authenticatedUser.id, targetPortal, true);
       setCurrentUser(authenticatedUser);
       setSession(userSession);
       setActivePortal(targetPortal);
@@ -348,6 +355,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    ownsStoredSession.current = true;
     endSession();
     setCurrentUser(null);
     setSession(null);

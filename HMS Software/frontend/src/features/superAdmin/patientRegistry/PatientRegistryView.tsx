@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchPatientsOptions } from '../../../services/patientRegistryService';
+import { fetchPatientsOptions, selfPayRegistrySearchOptions } from '../../../services/patientRegistryService';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Users,
@@ -69,7 +69,21 @@ export const PatientRegistryView: React.FC<PatientRegistryViewProps> = ({
   const toast = useToast();
   // Master patient records
   const patientQuery = useQuery(fetchPatientsOptions());
-  const patients = patientQuery.data || [];
+  const [filters, setFilters] = useState<PatientFilterState>(DEFAULT_FILTERS);
+  const [serverSearch, setServerSearch] = useState('');
+  const searchTerm = filters.searchTerm.trim();
+  useEffect(() => {
+    const timer = setTimeout(() => setServerSearch(searchTerm), 180);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+  const searchedPatients = useQuery({ ...selfPayRegistrySearchOptions(serverSearch), enabled: Boolean(serverSearch) });
+  const patients = useMemo(() => {
+    const merged = new Map((patientQuery.data || []).map(patient => [patient.id, patient]));
+    if (searchTerm && serverSearch === searchTerm) {
+      searchedPatients.data?.forEach(patient => merged.set(patient.id, patient));
+    }
+    return [...merged.values()];
+  }, [patientQuery.data, searchedPatients.data, searchTerm, serverSearch]);
 
   // Time Filter State
   const [timeFilter, setTimeFilter] = useState<'ALL' | 'TODAY'>(initialDateFilter);
@@ -91,7 +105,7 @@ export const PatientRegistryView: React.FC<PatientRegistryViewProps> = ({
   }, [patients, todayISO]);
 
   // Filter State
-  const [filters, setFilters] = useState<PatientFilterState>(DEFAULT_FILTERS);
+
 
   // Modals & Drawers State
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
@@ -110,8 +124,10 @@ export const PatientRegistryView: React.FC<PatientRegistryViewProps> = ({
   const [isDossierModalOpen, setIsDossierModalOpen] = useState(false);
 
   const isLoading = patientQuery.isPending;
-  const loadError = patientQuery.error?.message || null;
-  const loadPatients = async () => { await patientQuery.refetch(); };
+  const loadError = patientQuery.error?.message || (searchTerm && serverSearch === searchTerm ? searchedPatients.error?.message : null) || null;
+  const loadPatients = async () => {
+    await Promise.all([patientQuery.refetch(), ...(serverSearch && serverSearch === searchTerm ? [searchedPatients.refetch()] : [])]);
+  };
 
   const showToast = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
     if (type === 'error') {
@@ -437,6 +453,7 @@ export const PatientRegistryView: React.FC<PatientRegistryViewProps> = ({
 
       {/* Table */}
       <PatientTable
+        resetPageKey={JSON.stringify({ filters, timeFilter })}
         patients={filteredPatients}
         totalUnfilteredCount={patients.length}
         onViewPatient={handleOpenDetail}

@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Clock, Search, RotateCcw, LogIn, Eye, RefreshCw, Calendar, CheckCircle2 } from 'lucide-react';
 import { Select, TextInput } from '../../components/forms/FormControls';
 import { PanelBadge } from '../../components/common/PanelBadge';
-import { DepartmentService, fetchDepartments } from '../../services/departmentService';
+import { DepartmentService, fetchDepartments, fetchDepartmentsOptions } from '../../services/departmentService';
 import { Department } from '../../types/department';
 import { fetchAdmissions, AdmissionRecord } from '../../services/admissionService';
 import { CheckInAdmissionModal } from './CheckInAdmissionModal';
@@ -28,10 +28,7 @@ export const PlannedAdmissionsView: React.FC<PlannedAdmissionsViewProps> = ({
   subtitle,
   showCheckIn = false,
 }) => {
-  const [allDepartments, setAllDepartments] = useState<Department[]>(() => DepartmentService.getDepartments());
-  useEffect(() => {
-    fetchDepartments().then(setAllDepartments).catch(() => {});
-  }, []);
+  const allDepartments = useQuery(fetchDepartmentsOptions()).data || [];
   const departments = useMemo(() => allDepartments.filter((d) => d.status === 'Active'), [allDepartments]);
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -294,12 +291,11 @@ export const PlannedAdmissionsView: React.FC<PlannedAdmissionsViewProps> = ({
           onClose={() => setCheckInTarget(null)}
           onCheckedIn={() => {
             setCheckInTarget(null);
-            load();
           }}
         />
       )}
       {detailId && (
-        <AdmissionDetailModal admissionId={detailId} onClose={() => setDetailId(null)} onChanged={load} />
+        <AdmissionDetailModal admissionId={detailId} onClose={() => setDetailId(null)} />
       )}
     </div>
   );

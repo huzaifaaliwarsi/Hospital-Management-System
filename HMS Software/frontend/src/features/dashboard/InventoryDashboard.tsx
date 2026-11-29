@@ -1,6 +1,8 @@
+import { stockItemsOptions } from '../../services/inventoryApiService';
+import { inventoryReportOptions } from '../../services/inventoryReportsApiService';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '../../queryClient';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   Package,
   Truck,
@@ -27,16 +29,16 @@ export const InventoryDashboard: React.FC = () => {
   const { navigate } = useRouter();
   const { currentUser } = useAuth();
 
-  const inventoryQuery = useQuery({
-    queryKey: queryKeys.dashboard.inventory(), staleTime: 5000,
-    queryFn: async ({ signal }) => {
-      const [itemsRes, summaryRes, purchasesRes, deptRes] = await Promise.all([
-        inventoryApiService.getStockItems(),
-        inventoryReportsApiService.getSummary({ preset: 'all' }),
-        inventoryReportsApiService.getPurchases({ preset: 'all' }),
-        inventoryReportsApiService.getDepartmentIssueReturn({ preset: 'all' }),
-      ]);
-
+  const stockQuery = useQuery(stockItemsOptions());
+  const summaryQuery = useQuery(inventoryReportOptions('summary', { preset: 'all' }));
+  const purchasesQuery = useQuery(inventoryReportOptions('purchases', { preset: 'all' }));
+  const issuesQuery = useQuery(inventoryReportOptions('department-issue-return', { preset: 'all' }));
+  const inventoryData = useMemo(() => {
+    const itemsRes = stockQuery.data;
+    const summaryRes = summaryQuery.data;
+    const purchasesRes = purchasesQuery.data;
+    const deptRes = issuesQuery.data;
+    if (!itemsRes || !summaryRes || !purchasesRes || !deptRes) return undefined;
       const loadedItems: BackendStockItem[] = Array.isArray(itemsRes) ? itemsRes : [];
 
 
@@ -73,16 +75,15 @@ export const InventoryDashboard: React.FC = () => {
           supplierPayable: 0,
         };
       }
-      signal.throwIfAborted();
       return { items: loadedItems, purchases: loadedPurchases, departmentIssues: loadedIssues, summaryData };
-    },
-  });
-  const loading = inventoryQuery.isPending;
-  const items = inventoryQuery.data?.items || [];
-  const purchases = inventoryQuery.data?.purchases || [];
-  const departmentIssues = inventoryQuery.data?.departmentIssues || [];
-  const summaryData = inventoryQuery.data?.summaryData || { totalItems: 0, totalStockValue: 0, lowStockCount: 0, outOfStockCount: 0, purchasesInRangeAmount: 0, issuesInRangeCount: 0, supplierPayable: 0 };
-  const loadData = async () => { await inventoryQuery.refetch(); };
+  }, [stockQuery.data, summaryQuery.data, purchasesQuery.data, issuesQuery.data]);
+  const loading = [stockQuery, summaryQuery, purchasesQuery, issuesQuery].some(q => q.isPending);
+  const loadError = [stockQuery, summaryQuery, purchasesQuery, issuesQuery].find(q => q.error)?.error;
+  const items = inventoryData?.items || [];
+  const purchases = inventoryData?.purchases || [];
+  const departmentIssues = inventoryData?.departmentIssues || [];
+  const summaryData = inventoryData?.summaryData || { totalItems: 0, totalStockValue: 0, lowStockCount: 0, outOfStockCount: 0, purchasesInRangeAmount: 0, issuesInRangeCount: 0, supplierPayable: 0 };
+  const loadData = async () => { await Promise.all([stockQuery.refetch(), summaryQuery.refetch(), purchasesQuery.refetch(), issuesQuery.refetch()]); };
 
   const criticalItems = items
     .filter((i) => Number(i.currentStock) <= Number(i.reorderLevel))
@@ -90,6 +91,7 @@ export const InventoryDashboard: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      {loadError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{loadError.message}</div>}
       {/* 1. Header Toolbar */}
       <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">

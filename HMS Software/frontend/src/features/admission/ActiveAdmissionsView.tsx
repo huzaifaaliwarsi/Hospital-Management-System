@@ -4,8 +4,8 @@ import { AdmissionLedgerButton } from './AdmissionLedgerButton';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Users, Search, RotateCcw, Eye, RefreshCw, Activity } from 'lucide-react';
 import { PanelBadge } from '../../components/common/PanelBadge';
-import { DepartmentService, fetchDepartments } from '../../services/departmentService';
-import { StaffUserService, fetchStaffUsers } from '../../services/staffUserService';
+import { DepartmentService, fetchDepartments, fetchDepartmentsOptions } from '../../services/departmentService';
+import { StaffUserService, fetchStaffUsers, fetchStaffUsersOptions } from '../../services/staffUserService';
 import { Department } from '../../types/department';
 import { StaffUser } from '../../types/staffUser';
 import { fetchAdmissions, AdmissionRecord, AdmissionStatus } from '../../services/admissionService';
@@ -38,12 +38,8 @@ export const ActiveAdmissionsView: React.FC<ActiveAdmissionsViewProps> = ({
   showAmountColumn = false,
   children,
 }) => {
-  const [allDepartments, setAllDepartments] = useState<Department[]>(() => DepartmentService.getDepartments());
-  const [allStaff, setAllStaff] = useState<StaffUser[]>(() => StaffUserService.getStaffUsers());
-  useEffect(() => {
-    fetchDepartments().then(setAllDepartments).catch(() => {});
-    fetchStaffUsers().then(setAllStaff).catch(() => {});
-  }, []);
+  const allDepartments = useQuery(fetchDepartmentsOptions()).data || [];
+  const allStaff = useQuery(fetchStaffUsersOptions()).data || [];
   const departments = useMemo(() => allDepartments.filter((d) => d.status === 'Active'), [allDepartments]);
   const doctors = useMemo(() => allStaff.filter((s) => s.staffCategory === 'Doctor' && s.status === 'ACTIVE'), [allStaff]);
 
@@ -376,7 +372,7 @@ export const ActiveAdmissionsView: React.FC<ActiveAdmissionsViewProps> = ({
           admissionId={detailId}
           initialTab={initialTab}
           onClose={() => setDetailId(null)}
-          onChanged={load}
+
         />
       )}
     </div>

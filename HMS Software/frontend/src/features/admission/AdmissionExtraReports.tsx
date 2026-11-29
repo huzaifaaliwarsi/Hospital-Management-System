@@ -226,7 +226,7 @@ export const InpatientCensusReportView: React.FC = () => (
     icon={Users}
     filenamePrefix="Inpatient_Census"
     noDateFilter
-    fetchReport={() => fetchInpatientCensus()}
+    fetchReport={({ signal }) => fetchInpatientCensus({ signal })}
     rowKey={(r) => r.admissionNumber}
     columns={[
       { header: 'Admission #', cell: (r) => r.admissionNumber },
@@ -251,7 +251,7 @@ export const BedOccupancyReportView: React.FC = () => (
     icon={Bed}
     filenamePrefix="Bed_Occupancy"
     noDateFilter
-    fetchReport={() => fetchBedOccupancy()}
+    fetchReport={({ signal }) => fetchBedOccupancy({ signal })}
     rowKey={(r) => r.ward}
     columns={[
       { header: 'Ward', cell: (r) => r.ward },

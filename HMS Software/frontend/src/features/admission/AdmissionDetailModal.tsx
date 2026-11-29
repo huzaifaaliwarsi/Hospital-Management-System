@@ -107,8 +107,8 @@ interface AdmissionDetailModalProps {
 export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admissionId, initialTab = 'overview', onClose, onChanged }) => {
   const toast = useToast();
   const [tab, setTab] = useState<Tab>(initialTab);
-  const detailQuery = useQuery({ ...fetchAdmissionDetailOptions(admissionId), refetchInterval: 5000, refetchOnWindowFocus: true });
-  const ledgerQuery = useQuery({ ...fetchAdmissionLedgerOptions(admissionId, true), refetchInterval: 5000, refetchOnWindowFocus: true });
+  const detailQuery = useQuery({ ...fetchAdmissionDetailOptions(admissionId), refetchInterval: 5000, refetchOnWindowFocus: 'always' });
+  const ledgerQuery = useQuery({ ...fetchAdmissionLedgerOptions(admissionId, true), refetchInterval: 5000, refetchOnWindowFocus: 'always' });
   const detail = detailQuery.data || null;
   const ledgerSummary = ledgerQuery.data?.summary || null;
   const isLoading = detailQuery.isPending || ledgerQuery.isPending;
@@ -150,7 +150,6 @@ export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admi
   const refresh = async (message: string) => {
     toast.success(message);
     setActionError(null);
-    await load();
     onChanged?.();
   };
 
@@ -374,7 +373,6 @@ export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admi
       if (created.status === 'AUTHORIZATION_REQUIRED') {
         toast.success('Pharmacy request created.');
         setActionError(null);
-        await load();
         onChanged?.();
         setHighCostTarget(created);
       } else {
@@ -1984,7 +1982,6 @@ export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admi
           onClose={() => setIsClinicalDischargeOpen(false)}
           onDischarged={async () => {
             setIsClinicalDischargeOpen(false);
-            await load();
             onChanged?.();
           }}
         />
@@ -1997,7 +1994,6 @@ export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admi
           onClose={() => setHighCostTarget(null)}
           onResolved={async () => {
             setHighCostTarget(null);
-            await load();
             onChanged?.();
           }}
         />

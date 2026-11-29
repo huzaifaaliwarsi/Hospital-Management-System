@@ -38,7 +38,8 @@ const TABS: { id: ReportTab; label: string }[] = [
   { id: 'cash_settlement', label: 'Cash & Settlement' },
 ];
 
-const range = (r: { preset: ReportDatePreset; fromDate?: string; toDate?: string }) => ({
+const range = (r: { signal?: AbortSignal; preset: ReportDatePreset; fromDate?: string; toDate?: string }) => ({
+  signal: r.signal,
   preset: r.preset,
   fromDate: r.fromDate,
   toDate: r.toDate,

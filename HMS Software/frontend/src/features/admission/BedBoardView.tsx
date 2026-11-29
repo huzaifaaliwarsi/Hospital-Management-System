@@ -30,8 +30,8 @@ import { HospitalKpiHeader, KpiItem } from '../../components/common/HospitalKpiH
 export const BedBoardView: React.FC = () => {
   const { navigate } = useRouter();
 
-  const hierarchyQuery = useQuery({ ...fetchWardHierarchyOptions(), refetchInterval: 5000, refetchOnWindowFocus: true });
-  const admissionQuery = useQuery({ ...fetchAdmissionsOptions(), refetchInterval: 5000, refetchOnWindowFocus: true });
+  const hierarchyQuery = useQuery({ ...fetchWardHierarchyOptions(), refetchInterval: 5000, refetchOnWindowFocus: 'always' });
+  const admissionQuery = useQuery({ ...fetchAdmissionsOptions(), refetchInterval: 5000, refetchOnWindowFocus: 'always' });
   const wards = hierarchyQuery.data?.wards || [];
   const rooms = hierarchyQuery.data?.rooms || [];
   const beds = hierarchyQuery.data?.beds || [];
@@ -609,7 +609,6 @@ export const BedBoardView: React.FC = () => {
           onClose={() => setCheckInTargetAdmission(null)}
           onCheckedIn={() => {
             setCheckInTargetAdmission(null);
-            loadData();
           }}
         />
       )}
@@ -620,7 +619,6 @@ export const BedBoardView: React.FC = () => {
           admissionId={detailAdmissionId}
           initialTab="bed"
           onClose={() => setDetailAdmissionId(null)}
-          onChanged={() => loadData()}
         />
       )}
     </div>

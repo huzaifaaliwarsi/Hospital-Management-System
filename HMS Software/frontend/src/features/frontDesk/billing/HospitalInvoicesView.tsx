@@ -169,7 +169,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
     }),
     refetchInterval: openInvoiceId ? false : 6000,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: 'always',
   });
   const invoices = invoiceQuery.data || [];
   const isLoading = invoiceQuery.isPending;
@@ -1012,7 +1012,6 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
           invoiceId={openInvoiceId}
           initialAction={openInvoiceAction}
           onClose={closeInvoiceModal}
-          onChanged={() => load(true)}
         />
       )}
     </div>

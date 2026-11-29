@@ -371,7 +371,7 @@ export class WardsRoomsBedsService {
       fixedPrice: values.fixedPrice !== undefined && values.fixedPrice !== '' && values.fixedPrice !== null ? Number(values.fixedPrice) : undefined,
       isActive: values.status === 'Active',
     });
-    await fetchWardHierarchy({ forceFresh: true });
+    await fetchWardHierarchy();
     return cachedWards.find((w) => w.id === res.data.data.id)!;
   }
 
@@ -389,20 +389,20 @@ export class WardsRoomsBedsService {
       fixedPrice: values.fixedPrice !== undefined && values.fixedPrice !== '' && values.fixedPrice !== null ? Number(values.fixedPrice) : null,
       isActive: values.status === 'Active',
     });
-    await fetchWardHierarchy({ forceFresh: true });
+    await fetchWardHierarchy();
     return cachedWards.find((w) => w.id === id)!;
   }
 
   static async changeWardStatus(id: string, newStatus: 'Active' | 'Inactive', _currentUser?: User | null): Promise<Ward> {
     await apiClient.patch(`/setup/wards-rooms-beds/wards/${id}`, { isActive: newStatus === 'Active' });
-    await fetchWardHierarchy({ forceFresh: true });
+    await fetchWardHierarchy();
     return cachedWards.find((w) => w.id === id)!;
   }
 
   static async deleteWard(id: string): Promise<{ success: boolean; message?: string }> {
     try {
       await apiClient.delete(`/setup/wards-rooms-beds/wards/${id}`);
-      await fetchWardHierarchy({ forceFresh: true });
+      await fetchWardHierarchy();
       return { success: true };
     } catch (err: any) {
       return { success: false, message: err?.message || 'Failed to delete ward.' };
@@ -421,7 +421,7 @@ export class WardsRoomsBedsService {
       dailyRoomRate: values.dailyRoomRate,
       isActive: values.status === 'Active',
     });
-    await fetchWardHierarchy({ forceFresh: true });
+    await fetchWardHierarchy();
     return cachedRooms.find((r) => r.id === res.data.data.id)!;
   }
 
@@ -436,20 +436,20 @@ export class WardsRoomsBedsService {
       dailyRoomRate: values.dailyRoomRate,
       isActive: values.status === 'Active',
     });
-    await fetchWardHierarchy({ forceFresh: true });
+    await fetchWardHierarchy();
     return cachedRooms.find((r) => r.id === id)!;
   }
 
   static async changeRoomStatus(id: string, newStatus: 'Active' | 'Inactive', _currentUser?: User | null): Promise<Room> {
     await apiClient.patch(`/setup/wards-rooms-beds/rooms/${id}`, { isActive: newStatus === 'Active' });
-    await fetchWardHierarchy({ forceFresh: true });
+    await fetchWardHierarchy();
     return cachedRooms.find((r) => r.id === id)!;
   }
 
   static async deleteRoom(id: string): Promise<{ success: boolean; message?: string }> {
     try {
       await apiClient.delete(`/setup/wards-rooms-beds/rooms/${id}`);
-      await fetchWardHierarchy({ forceFresh: true });
+      await fetchWardHierarchy();
       return { success: true };
     } catch (err: any) {
       return { success: false, message: err?.message || 'Failed to delete room.' };
@@ -467,7 +467,7 @@ export class WardsRoomsBedsService {
         operationalStatus: OPERATIONAL_TO_BACKEND[values.operationalStatus || 'Active'],
       });
     }
-    await fetchWardHierarchy({ forceFresh: true });
+    await fetchWardHierarchy();
   }
 
   static async createBed(values: BedFormValues, _currentUser?: User | null): Promise<Bed> {
@@ -479,7 +479,7 @@ export class WardsRoomsBedsService {
       bedType: values.bedType,
       operationalStatus: OPERATIONAL_TO_BACKEND[values.operationalStatus],
     });
-    await fetchWardHierarchy({ forceFresh: true });
+    await fetchWardHierarchy();
     return cachedBeds.find((b) => b.id === res.data.data.id)!;
   }
 
@@ -491,20 +491,20 @@ export class WardsRoomsBedsService {
       status: OCCUPANCY_TO_BACKEND[values.occupancyStatus],
       operationalStatus: OPERATIONAL_TO_BACKEND[values.operationalStatus],
     });
-    await fetchWardHierarchy({ forceFresh: true });
+    await fetchWardHierarchy();
     return cachedBeds.find((b) => b.id === id)!;
   }
 
   static async changeBedOperationalStatus(id: string, newStatus: BedOperationalStatus, _currentUser?: User | null): Promise<Bed> {
     await apiClient.patch(`/setup/wards-rooms-beds/beds/${id}`, { operationalStatus: OPERATIONAL_TO_BACKEND[newStatus] });
-    await fetchWardHierarchy({ forceFresh: true });
+    await fetchWardHierarchy();
     return cachedBeds.find((b) => b.id === id)!;
   }
 
   static async deleteBed(id: string): Promise<{ success: boolean; message?: string }> {
     try {
       await apiClient.delete(`/setup/wards-rooms-beds/beds/${id}`);
-      await fetchWardHierarchy({ forceFresh: true });
+      await fetchWardHierarchy();
       return { success: true };
     } catch (err: any) {
       return { success: false, message: err?.message || 'Failed to delete bed.' };

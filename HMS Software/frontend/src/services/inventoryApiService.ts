@@ -1,3 +1,4 @@
+import { cashBalanceOptions } from './frontdeskApiService';
 import apiClient from './apiClient';
 import { queryClient, queryKeys } from '../queryClient';
 
@@ -36,14 +37,7 @@ export interface BackendStockItem {
 export const inventoryApiService = {
   // Suppliers
   async getSuppliers(search?: string) {
-    return queryClient.fetchQuery({
-      queryKey: [...queryKeys.inventory.suppliers(), { search: search || '' }],
-      staleTime: 30000,
-      queryFn: async ({ signal }: { signal: AbortSignal }) => {
-        const res = await apiClient.get<{ data: BackendSupplier[] }>('/inventory/suppliers', { params: { search }, signal });
-        return res.data.data;
-      },
-    });
+    return queryClient.fetchQuery(suppliersOptions(search));
   },
 
   async createSupplier(data: {
@@ -86,14 +80,7 @@ export const inventoryApiService = {
 
   // Stock Items
   async getStockItems(search?: string) {
-    return queryClient.fetchQuery({
-      queryKey: [...queryKeys.inventory.stockItems(), { search: search || '' }],
-      staleTime: 5000,
-      queryFn: async ({ signal }: { signal: AbortSignal }) => {
-        const res = await apiClient.get<{ data: BackendStockItem[] }>('/inventory/items', { params: { search }, signal });
-        return res.data.data;
-      },
-    });
+    return queryClient.fetchQuery(stockItemsOptions(search));
   },
 
   async createStockItem(data: {
@@ -243,8 +230,7 @@ export const inventoryApiService = {
   // (frontdeskApiService.getCashBalance), scope-resolved server-side from
   // the caller's own role (inventory.md §7.3, §9 step 2).
   async getCashBalance(period?: { preset?: string; fromDate?: string; toDate?: string }) {
-    const res = await apiClient.get<{ data: any }>('/cash/balance-sheet', { params: period });
-    return res.data.data;
+    return queryClient.fetchQuery(cashBalanceOptions(period));
   },
 
   // Dashboard KPIs (inventory.md §3, §9 step 10) — one call covers Total
@@ -261,3 +247,21 @@ export const inventoryApiService = {
     return res.data.data;
   },
 };
+
+export const stockItemsOptions = (search?: string) => ({
+      queryKey: [...queryKeys.inventory.stockItems(), { search: search || '' }],
+      staleTime: 5000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const res = await apiClient.get<{ data: BackendStockItem[] }>('/inventory/items', { params: { search }, signal });
+        return res.data.data;
+      },
+    });
+
+export const suppliersOptions = (search?: string) => ({
+      queryKey: [...queryKeys.inventory.suppliers(), { search: search || '' }],
+      staleTime: 30000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const res = await apiClient.get<{ data: BackendSupplier[] }>('/inventory/suppliers', { params: { search }, signal });
+        return res.data.data;
+      },
+    });

@@ -105,7 +105,8 @@ apiClient.interceptors.request.use(
     }
     return config;
   },
-  (error) => Promise.reject(error),
+  (error) => { throw error; },
+  { synchronous: true },
 );
 
 // Silent access-token refresh on 401 (access tokens are short-lived —
@@ -135,7 +136,7 @@ apiClient.interceptors.response.use(
   async (error: AxiosError<{ error?: { message?: string; code?: string }; message?: string }>) => {
     const originalRequest = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
     if (axios.isCancel(error) || (originalRequest && (originalRequest as any)._sessionGeneration !== getSessionScope().generation)) return Promise.reject(new axios.CanceledError('Request superseded'));
-    const isAuthEndpoint = originalRequest?.url?.includes('/auth/login') || originalRequest?.url?.includes('/auth/refresh');
+    const isAuthEndpoint = originalRequest?.url?.includes('/auth/login') || originalRequest?.url?.includes('/auth/refresh') || originalRequest?.url?.includes('/auth/logout');
 
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint) {
       if (isRefreshing) {
@@ -177,6 +178,12 @@ apiClient.interceptors.response.use(
       } finally {
         if ((originalRequest as any)._sessionGeneration === getSessionScope().generation) isRefreshing = false;
       }
+    }
+
+    if (error.response?.status === 401 && originalRequest?._retry && !isAuthEndpoint) {
+      endSession();
+      clearStoredSession();
+      window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT));
     }
 
     if (error.response) {
