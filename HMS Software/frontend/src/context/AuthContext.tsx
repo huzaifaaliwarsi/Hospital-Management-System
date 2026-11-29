@@ -17,6 +17,7 @@ import { primeOutsourcedProvidersCache } from '../services/outsourcedProviderSer
 import { AUTH_TOKEN_REFRESHED_EVENT, AUTH_SESSION_EXPIRED_EVENT } from '../services/apiClient';
 import { primePatientRegistryCache } from '../services/patientRegistryService';
 import { formatDateTimeDDMMYYYY } from '../utils/formatters';
+import { queryClient, queryKeys } from '../queryClient';
 
 
 
@@ -47,6 +48,11 @@ function clearStoredAuth() {
     localStorage.removeItem(STORAGE_KEY_USER);
     localStorage.removeItem(STORAGE_KEY_SESSION);
     localStorage.removeItem(STORAGE_KEY_PORTAL);
+  } catch {
+    // ignore
+  }
+  try {
+    queryClient.clear();
   } catch {
     // ignore
   }
@@ -332,6 +338,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // ignore
     }
+    try {
+      queryClient.clear();
+    } catch {
+      // ignore
+    }
   };
 
   // Keep the in-memory session's token in sync with `apiClient`'s silent
@@ -369,6 +380,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         selectedPortal: targetPortal,
       });
     }
+    // Invalidate portal-specific queries on scope switch
+    queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all() }).catch(() => {});
+    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() }).catch(() => {});
     return true;
   };
 
