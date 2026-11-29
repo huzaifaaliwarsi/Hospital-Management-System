@@ -8,6 +8,7 @@ import {
   fetchPharmacySettlements,
   releasePharmacySettlement,
 } from '../../../services/pharmacySettlementService';
+import { queryClient, queryKeys } from '../../../queryClient';
 import { Modal } from '../../../components/common/Modal';
 import { NumberInput, Select, TextInput } from '../../../components/forms/FormControls';
 import { useToast } from '../../../context/ToastContext';
@@ -42,6 +43,7 @@ export const PharmacySettlementsView: React.FC = () => {
   const [remarks, setRemarks] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const isPollingRef = React.useRef(false);
 
   const load = async () => {
     setIsLoading(true);
@@ -57,12 +59,37 @@ export const PharmacySettlementsView: React.FC = () => {
 
   useEffect(() => {
     load();
-    const interval = setInterval(() => {
-      fetchPharmacySettlements()
-        .then((data) => setSettlements(data))
-        .catch(() => {});
-    }, 5000);
-    return () => clearInterval(interval);
+
+    const syncFresh = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (isPollingRef.current) return;
+      isPollingRef.current = true;
+      try {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.pharmacyBridge.settlements() });
+        const data = await fetchPharmacySettlements();
+        setSettlements(data);
+      } catch {
+        // Retain last successful list
+      } finally {
+        isPollingRef.current = false;
+      }
+    };
+
+    const interval = setInterval(syncFresh, 6000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncFresh();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleVisibility);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleVisibility);
+    };
   }, []);
 
   const filtered = useMemo(() => {

@@ -1,4 +1,5 @@
 import apiClient from './apiClient';
+import { queryClient, queryKeys } from '../queryClient';
 
 /**
  * Front Desk / Billing Reports — backed by `GET /reports/frontdesk-billing`,
@@ -89,6 +90,12 @@ export async function fetchFrontDeskBillingReport(params: {
   cashierId?: string;
   departmentId?: string;
 }): Promise<FrontDeskBillingReport> {
+  const cacheKey = queryKeys.reports.financial('frontdesk-billing', params);
+  const cached = queryClient.getQueryData<FrontDeskBillingReport>(cacheKey);
+  if (cached) return cached;
+
   const res = await apiClient.get<{ data: Record<string, any> }>('/reports/frontdesk-billing', { params });
-  return normalize(res.data.data);
+  const report = normalize(res.data.data);
+  queryClient.setQueryData(cacheKey, report);
+  return report;
 }

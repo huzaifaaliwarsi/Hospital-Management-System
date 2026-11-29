@@ -43,6 +43,7 @@ import { ServiceRatesService, fetchServices } from '../../services/serviceRatesS
 import { HospitalService } from '../../types/serviceRates';
 import { TransferLocationFields } from './TransferLocationFields';
 import { pharmacyApiService, BackendMedicine } from '../../services/pharmacyApiService';
+import { queryClient, queryKeys } from '../../queryClient';
 import {
   fetchAdmissionDetail,
   checkInAdmission,
@@ -164,6 +165,8 @@ export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admi
       if (document.hidden || refreshing) return;
       refreshing = true;
       try {
+        queryClient.invalidateQueries({ queryKey: queryKeys.admissions.detail(admissionId) });
+        queryClient.invalidateQueries({ queryKey: ['admission-billing', admissionId] });
         const [admission, ledger] = await Promise.all([fetchAdmissionDetail(admissionId), fetchAdmissionLedger(admissionId, true)]);
         if (!disposed) {
           setDetail(previous => previous ? { ...previous, pharmacyRequests: admission.pharmacyRequests } : previous);
@@ -176,8 +179,15 @@ export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admi
       }
     };
     const timer = window.setInterval(syncPharmacy, 5000);
+    const handleVis = () => { if (document.visibilityState === 'visible') syncPharmacy(); };
     window.addEventListener('focus', syncPharmacy);
-    return () => { disposed = true; window.clearInterval(timer); window.removeEventListener('focus', syncPharmacy); };
+    document.addEventListener('visibilitychange', handleVis);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', syncPharmacy);
+      document.removeEventListener('visibilitychange', handleVis);
+    };
   }, [admissionId]);
 
   const refresh = async (message: string) => {

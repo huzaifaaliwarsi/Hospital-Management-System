@@ -146,8 +146,15 @@ export const PharmacyRequestsView: React.FC = () => {
       }
     };
     const timer = window.setInterval(sync, 5000);
+    const handleVis = () => { if (document.visibilityState === 'visible') sync(); };
     window.addEventListener('focus', sync);
-    return () => { disposed = true; window.clearInterval(timer); window.removeEventListener('focus', sync); };
+    document.addEventListener('visibilitychange', handleVis);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', sync);
+      document.removeEventListener('visibilitychange', handleVis);
+    };
   }, [statusFilter]);
 
   const filtered = useMemo(() => {

@@ -3,6 +3,7 @@ import { toErrorMessage } from '../utils/apiErrors';
 import { formatPKR, formatDateTimeDDMMYYYY } from '../utils/formatters';
 import type { ReportDatePreset, ReportResult } from '../components/reports/GenericReportView';
 import type { FilterOption } from '../components/reports/reportFilters';
+import { queryClient, queryKeys } from '../queryClient';
 
 /**
  * Admin / Super Admin management report fetchers — `/api/v1/reports/management/*`
@@ -22,7 +23,14 @@ function params(range: RangeParams | null, extra?: ReportFilters) {
 
 async function get<T>(path: string, query: Record<string, unknown>): Promise<T> {
   try {
+    // Cache management reports for 60s — they are expensive aggregations and
+    // filter parameters are included in the key, so different filters stay isolated.
+    const cacheKey = queryKeys.reports.financial(path, query);
+    const cached = queryClient.getQueryData<T>(cacheKey);
+    if (cached) return cached;
+
     const res = await apiClient.get<{ data: T }>(`/reports/management/${path}`, { params: query });
+    queryClient.setQueryData(cacheKey, res.data.data);
     return res.data.data;
   } catch (err) {
     throw new Error(toErrorMessage(err));

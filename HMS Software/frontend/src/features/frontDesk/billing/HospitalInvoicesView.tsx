@@ -35,6 +35,7 @@ import {
   getHospitalCurrentDate,
 } from '../../../utils/dateConstants';
 import { useToast } from '../../../context/ToastContext';
+import { queryClient, queryKeys } from '../../../queryClient';
 
 export type CareQueueFilter = 'ALL' | 'OPD' | 'ER' | 'OBS' | 'ADM' | 'CUSTOM';
 export type PayerFilter = 'ALL' | 'SELF_PAY' | 'PANEL';
@@ -102,6 +103,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const isFetchingRef = React.useRef(false);
 
   // Filter States
   const [activeQueue, setActiveQueue] = useState<CareQueueFilter>(resolvedInitialQueue);
@@ -162,10 +164,13 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
   }, []);
 
   const load = useCallback(async (mode: boolean | 'background' = false) => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
     if (mode === true) {
       setIsRefreshing(true);
     } else if (mode === 'background') {
       // Silent background fetch: keep current rows visible with zero flicker
+      queryClient.invalidateQueries({ queryKey: queryKeys.invoices.all() });
     } else {
       setIsLoading(true);
     }
@@ -187,6 +192,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
         );
       }
     } finally {
+      isFetchingRef.current = false;
       setIsLoading(false);
       setIsRefreshing(false);
     }

@@ -1,6 +1,7 @@
 import apiClient from './apiClient';
 import { formatDisplayDate } from '../utils/dateConstants';
 import { getPatientById } from './patientRegistryService';
+import { queryClient, queryKeys } from '../queryClient';
 
 /**
  * Hospital Invoices / Billing API service.
@@ -286,13 +287,26 @@ export async function fetchInvoices(params?: {
   corporatePanelId?: string;
   panelPatientId?: string;
 }): Promise<InvoiceSummary[]> {
+  // Cache invoice lists with 15s staleTime (billing changes frequently)
+  const cacheKey = queryKeys.invoices.list(params || {});
+  const cached = queryClient.getQueryData<InvoiceSummary[]>(cacheKey);
+  if (cached) return cached;
+
   const res = await apiClient.get<{ data: Record<string, any>[] }>('/invoices', { params });
-  return res.data.data.map(toInvoiceSummary);
+  const invoices = res.data.data.map(toInvoiceSummary);
+  queryClient.setQueryData(cacheKey, invoices);
+  return invoices;
 }
 
 export async function fetchInvoiceDetail(id: string): Promise<InvoiceDetail> {
+  const cacheKey = queryKeys.invoices.detail(id);
+  const cached = queryClient.getQueryData<InvoiceDetail>(cacheKey);
+  if (cached) return cached;
+
   const res = await apiClient.get<{ data: Record<string, any> }>(`/invoices/${id}`);
-  return toInvoiceDetail(res.data.data);
+  const detail = toInvoiceDetail(res.data.data);
+  queryClient.setQueryData(cacheKey, detail);
+  return detail;
 }
 
 export async function fetchReceipt(invoiceId: string): Promise<Record<string, any>> {
@@ -305,6 +319,10 @@ export async function addServiceLine(
   values: { serviceRateId: string; quantity: number; performedByStaffId?: string },
 ): Promise<void> {
   await apiClient.post(`/invoices/${invoiceId}/lines`, values);
+  // Invalidate invoice detail + list; total/status changes
+  queryClient.invalidateQueries({ queryKey: queryKeys.invoices.detail(invoiceId) });
+  queryClient.invalidateQueries({ queryKey: queryKeys.invoices.all() });
+  queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
 }
 
 export async function applyDiscount(
@@ -312,6 +330,9 @@ export async function applyDiscount(
   values: { lineItemId?: string; discountPercent?: number; discountAmount?: number; discountReason: string },
 ): Promise<void> {
   await apiClient.post(`/invoices/${invoiceId}/discounts`, values);
+  queryClient.invalidateQueries({ queryKey: queryKeys.invoices.detail(invoiceId) });
+  queryClient.invalidateQueries({ queryKey: queryKeys.invoices.all() });
+  queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
 }
 
 export async function collectPayment(
@@ -319,6 +340,11 @@ export async function collectPayment(
   values: { amount: number; paymentMethod: PaymentMethod; reference?: string; requestKey: string; paymentAccount?: string },
 ): Promise<{ receipt: any; invoice: any }> {
   const res = await apiClient.post<{ data: { receipt: any; invoice: any } }>(`/invoices/${invoiceId}/payments`, values);
+  // Payment changes balance + status — invalidate aggressively (financial mutation)
+  queryClient.invalidateQueries({ queryKey: queryKeys.invoices.detail(invoiceId) });
+  queryClient.invalidateQueries({ queryKey: queryKeys.invoices.all() });
+  queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+  queryClient.invalidateQueries({ queryKey: queryKeys.reports.all() });
   return res.data?.data;
 }
 
@@ -327,6 +353,10 @@ export async function refundPayment(
   values: { paymentReceiptId?: string; amount: number; refundMethod: PaymentMethod; reason: string; requestKey: string; paymentAccount?: string },
 ): Promise<void> {
   await apiClient.post(`/invoices/${invoiceId}/refund`, values);
+  queryClient.invalidateQueries({ queryKey: queryKeys.invoices.detail(invoiceId) });
+  queryClient.invalidateQueries({ queryKey: queryKeys.invoices.all() });
+  queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+  queryClient.invalidateQueries({ queryKey: queryKeys.reports.all() });
 }
 
 export interface CreateEncounterFormValues {
@@ -370,6 +400,10 @@ export async function createEncounter(values: CreateEncounterFormValues): Promis
     authorizationLimit: values.authorizationLimit,
     authorizationValidUntil: values.authorizationValidUntil || undefined,
   });
+  // New encounter = new invoice → invalidate the invoice list
+  queryClient.invalidateQueries({ queryKey: queryKeys.invoices.all() });
+  queryClient.invalidateQueries({ queryKey: queryKeys.patients.all() });
+  queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
   return toInvoiceDetail(res.data.data);
 }
 

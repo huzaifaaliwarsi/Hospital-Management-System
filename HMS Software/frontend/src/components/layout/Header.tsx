@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Menu,
   Bell,
@@ -69,6 +69,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [showNotifications, setShowNotifications] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const isFetchingNotificationsRef = useRef(false);
 
   // Reset seen set and notifications when switching portal or user session
   useEffect(() => {
@@ -91,6 +92,9 @@ export const Header: React.FC<HeaderProps> = ({
   }, []);
 
   const loadNotifications = useCallback(async () => {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (isFetchingNotificationsRef.current) return;
+    isFetchingNotificationsRef.current = true;
     try {
       const data = await notificationService.getNotifications(activePortal);
       setNotifications(data);
@@ -148,13 +152,32 @@ export const Header: React.FC<HeaderProps> = ({
       }
     } catch (err) {
       console.warn('Error fetching notifications:', err);
+    } finally {
+      isFetchingNotificationsRef.current = false;
     }
   }, [activePortal, toast]);
 
   useEffect(() => {
     loadNotifications();
-    const interval = setInterval(loadNotifications, 4000);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        loadNotifications();
+      }
+    }, 5000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadNotifications();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleVisibility);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleVisibility);
+    };
   }, [loadNotifications]);
 
   const activePortalConfig = PORTAL_CONFIGS[activePortal] || PORTAL_CONFIGS['super-admin'];

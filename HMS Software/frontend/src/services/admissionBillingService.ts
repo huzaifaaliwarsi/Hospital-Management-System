@@ -1,6 +1,7 @@
 import apiClient from './apiClient';
 import { toErrorMessage } from '../utils/apiErrors';
 import { getPatientById, getAllPatients } from './patientRegistryService';
+import { queryClient, queryKeys } from '../queryClient';
 
 function resolveMrNumber(raw: Record<string, any>): string | null {
   if (raw.panelPatient?.mrNumber) return raw.panelPatient.mrNumber;
@@ -190,8 +191,14 @@ function normalize(raw: Record<string, any>): AdmissionStatement {
 
 export async function fetchAdmissionStatement(admissionId: string): Promise<AdmissionStatement> {
   try {
+    const cacheKey = ['admission-billing', admissionId, 'statement'] as const;
+    const cached = queryClient.getQueryData<AdmissionStatement>(cacheKey);
+    if (cached) return cached;
+
     const res = await apiClient.get<{ data: Record<string, any> }>(`/admission-billing/${admissionId}/statement`);
-    return normalize(res.data.data);
+    const statement = normalize(res.data.data);
+    queryClient.setQueryData(cacheKey, statement);
+    return statement;
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
@@ -229,6 +236,10 @@ export async function applyAdmissionDiscount(
 ): Promise<void> {
   try {
     await apiClient.post(`/admission-billing/${admissionId}/discounts`, values);
+    queryClient.invalidateQueries({ queryKey: ['admission-billing', admissionId] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.admissions.detail(admissionId) });
+    queryClient.invalidateQueries({ queryKey: queryKeys.invoices.all() });
+    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
@@ -248,6 +259,11 @@ export async function collectAdmissionPayment(
       `/admission-billing/${admissionId}/collect-payment`,
       values,
     );
+    queryClient.invalidateQueries({ queryKey: ['admission-billing', admissionId] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.admissions.detail(admissionId) });
+    queryClient.invalidateQueries({ queryKey: queryKeys.invoices.all() });
+    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+    queryClient.invalidateQueries({ queryKey: queryKeys.reports.all() });
     return { allocations: res.data.data.allocations.map((a) => ({ invoiceId: a.invoiceId, amount: Number(a.amount) })) };
   } catch (err) {
     throw new Error(toErrorMessage(err));
@@ -441,8 +457,14 @@ function toLedger(raw: Record<string, any>): AdmissionLedger {
 
 export async function fetchAdmissionRecords(): Promise<AdmissionPatientRecordRow[]> {
   try {
+    const cacheKey = ['admission-billing', 'records'] as const;
+    const cached = queryClient.getQueryData<AdmissionPatientRecordRow[]>(cacheKey);
+    if (cached) return cached;
+
     const res = await apiClient.get<{ data: Record<string, any>[] }>('/admission-billing/records');
-    return res.data.data.map(toRecordRow);
+    const records = res.data.data.map(toRecordRow);
+    queryClient.setQueryData(cacheKey, records);
+    return records;
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
@@ -450,8 +472,14 @@ export async function fetchAdmissionRecords(): Promise<AdmissionPatientRecordRow
 
 export async function fetchAdmissionLedger(admissionId: string, readOnly = false): Promise<AdmissionLedger> {
   try {
+    const cacheKey = ['admission-billing', admissionId, 'ledger', readOnly ? 'readOnly' : 'live'] as const;
+    const cached = queryClient.getQueryData<AdmissionLedger>(cacheKey);
+    if (cached) return cached;
+
     const res = await apiClient.get<{ data: Record<string, any> }>(`${readOnly ? "/admissions" : "/admission-billing"}/${admissionId}/ledger`);
-    return toLedger(res.data.data);
+    const ledger = toLedger(res.data.data);
+    queryClient.setQueryData(cacheKey, ledger);
+    return ledger;
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
@@ -460,6 +488,10 @@ export async function fetchAdmissionLedger(admissionId: string, readOnly = false
 export async function generateFinalBill(admissionId: string): Promise<AdmissionLedger> {
   try {
     const res = await apiClient.post<{ data: Record<string, any> }>(`/admission-billing/${admissionId}/generate-final-bill`, {});
+    queryClient.invalidateQueries({ queryKey: ['admission-billing', admissionId] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.admissions.detail(admissionId) });
+    queryClient.invalidateQueries({ queryKey: queryKeys.invoices.all() });
+    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
     return toLedger(res.data.data);
   } catch (err) {
     throw new Error(toErrorMessage(err));
