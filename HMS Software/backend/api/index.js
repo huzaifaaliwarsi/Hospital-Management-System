@@ -37319,6 +37319,27 @@ var pharmacyBridgeClient = {
       }
     }
     throw lastError;
+  },
+  async checkConnectivity() {
+    const urlsToTry = getPharmacyBaseUrls();
+    const start = Date.now();
+    for (const baseUrl of urlsToTry) {
+      try {
+        const url = `${baseUrl}/health`;
+        const res = await fetch(url, {
+          method: "GET",
+          signal: AbortSignal.timeout(3e3),
+          headers: {
+            "Content-Type": "application/json"
+          }
+        });
+        if (res.ok) {
+          return { connected: true, latencyMs: Date.now() - start };
+        }
+      } catch (err) {
+      }
+    }
+    return { connected: false, error: "Pharmacy service unreachable" };
   }
 };
 
@@ -42043,20 +42064,41 @@ function notFoundHandler(req, res) {
 // src/modules/health/health.routes.ts
 var import_express2 = __toESM(require_express2());
 var router2 = (0, import_express2.Router)();
-router2.get("/", async (_req, res) => {
-  const bridgeMedicines = await pharmacyBridgeClient.getMedicines().catch((err) => ({ error: err.message }));
-  res.json({
+router2.get("/", (_req, res) => {
+  res.status(200).json({
     data: {
       status: "ok",
-      version: "bridge-v2",
-      bridgeMedicinesCount: Array.isArray(bridgeMedicines) ? bridgeMedicines.length : null,
-      bridgeMedicines
+      service: "hms-backend",
+      uptime: process.uptime(),
+      timestamp: (/* @__PURE__ */ new Date()).toISOString()
     }
   });
 });
 router2.get("/ready", async (_req, res) => {
   const dbOk = await checkDatabaseConnection();
-  res.status(dbOk ? 200 : 503).json({ data: { status: dbOk ? "ready" : "not_ready", database: dbOk } });
+  res.status(dbOk ? 200 : 503).json({
+    data: {
+      status: dbOk ? "ready" : "not_ready",
+      database: dbOk,
+      timestamp: (/* @__PURE__ */ new Date()).toISOString()
+    }
+  });
+});
+router2.get("/bridge", async (req, res) => {
+  const bridgeToken = req.headers["x-bridge-token"] || req.query.token;
+  if (env.INTERNAL_BRIDGE_SECRET && bridgeToken !== env.INTERNAL_BRIDGE_SECRET) {
+    res.status(401).json({ error: { message: "Unauthorized bridge diagnostic access" } });
+    return;
+  }
+  const result = await pharmacyBridgeClient.checkConnectivity();
+  res.status(result.connected ? 200 : 503).json({
+    data: {
+      status: result.connected ? "ok" : "degraded",
+      bridge: result.connected ? "connected" : "disconnected",
+      latencyMs: result.latencyMs,
+      timestamp: (/* @__PURE__ */ new Date()).toISOString()
+    }
+  });
 });
 var health_routes_default = router2;
 
