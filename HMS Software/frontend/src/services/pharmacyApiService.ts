@@ -130,9 +130,9 @@ export const pharmacyApiService = {
   // Requests are created via admissionService's pharmacy-requests endpoint,
   // which dispatches to the standalone Pharmacy system; dispensing happens
   // there too and lands back on the admission invoice via webhook.
-  async getInpatientRequests(status?: string, admissionRecordId?: string) {
+  async getInpatientRequests(status?: string, admissionRecordId?: string, signal?: AbortSignal) {
     const res = await apiClient.get<{ data: any[] }>('/pharmacy-bridge/requests', {
-      params: { status, admissionRecordId },
+      params: { status, admissionRecordId }, signal,
     });
     return res.data.data;
   },

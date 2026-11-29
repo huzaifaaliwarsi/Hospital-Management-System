@@ -1,3 +1,4 @@
+import { onSessionReset } from '../sessionScope';
 import * as XLSX from 'xlsx';
 import apiClient from './apiClient';
 import { useQuery } from '@tanstack/react-query';
@@ -27,9 +28,9 @@ import { ServiceRatesService } from './serviceRatesService';
 import { formatDisplayDate } from '../utils/dateConstants';
 import { downloadStaffUsersBulkTemplate, pickDataSheetName } from '../utils/hmsBulkImportTemplates';
 
-// ── Add Staff wizard → backend payload mappers ─────────────────────────────
+// â”€â”€ Add Staff wizard â†’ backend payload mappers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-/** Which wizard sections the user edited — only those are re-saved on Edit. */
+/** Which wizard sections the user edited â€” only those are re-saved on Edit. */
 export interface StaffWizardChanges {
   schedule: boolean;
   salary: boolean;
@@ -71,7 +72,7 @@ function toSalaryPayload(v: StaffUserFormValues) {
     salaryTaxValue: v.salaryTaxMethod ? num(v.salaryTaxValue) : null,
     fixedAllowance: num(v.salaryAllowance),
     fixedDeduction: num(v.salaryDeduction),
-    // Late-In / Early-Out cutting — read dynamically by payroll from this
+    // Late-In / Early-Out cutting â€” read dynamically by payroll from this
     // staff member's own profile, never a hardcoded rate (see payroll.calc.ts).
     deductionRules: {
       late: { mode: v.lateInDeduction.mode, amount: num(v.lateInDeduction.amount) },
@@ -110,13 +111,13 @@ function toBankPayload(v: StaffUserFormValues, effectiveFrom: string) {
 }
 
 /**
- * Live Staff Users service — combines two real backend resources into one
+ * Live Staff Users service â€” combines two real backend resources into one
  * flattened `StaffUser` row per the frontend's existing contract:
  *   - the HR record: `/api/v1/staff*` (Prisma `Staff`)
  *   - the optional login/portal account linked to it: `/api/v1/portal-users*`
- *     (Prisma `PortalUser`, `staffId` FK) — its absence IS the
+ *     (Prisma `PortalUser`, `staffId` FK) â€” its absence IS the
  *     'STAFF_RECORD_ONLY' access type, a valid, deliberate state.
- * Same in-memory-cache pattern as the other rewired services — never
+ * Same in-memory-cache pattern as the other rewired services â€” never
  * localStorage, no fake credential store, no fabricated audit log.
  */
 
@@ -161,7 +162,7 @@ function toStaffUser(raw: Record<string, any>): StaffUser {
     raw.staffServices ?? [];
   const assignedServiceIds = staffServices.map((s) => s.serviceRateId);
   const assignedServiceNames = staffServices.map((s) => s.serviceRate?.name ?? '');
-  // staff.md §4/§7 — a doctor's OPD/Observation/Emergency eligibility comes
+  // staff.md Â§4/Â§7 â€” a doctor's OPD/Observation/Emergency eligibility comes
   // from the encounterType of the services actually assigned to them at
   // Staff Add, not a separate manual toggle. OR'd with the raw flag so any
   // legacy manually-set value keeps working too.
@@ -247,19 +248,15 @@ function getPortalUserId(u: StaffUser): string | undefined {
 
 let cachedStaffUsers: StaffUser[] = [];
 
-export async function fetchStaffUsers(options?: { forceFresh?: boolean }): Promise<StaffUser[]> {
-  if (options?.forceFresh) {
-    await queryClient.invalidateQueries({ queryKey: queryKeys.staff.all() });
-  }
-  return queryClient.fetchQuery({
+export const fetchStaffUsersOptions = () => ({
     queryKey: queryKeys.staff.all(),
-    queryFn: async () => {
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const rows: Record<string, any>[] = [];
       let page = 1;
       let totalPages = 1;
       do {
         const res = await apiClient.get<{ data: Record<string, any>[]; meta?: { pagination?: { totalPages: number } } }>(
-          '/staff', { params: { pageSize: 100, page } }
+          '/staff', { signal, params: { pageSize: 100, page } }
         );
         rows.push(...res.data.data);
         totalPages = res.data.meta?.pagination?.totalPages ?? 1;
@@ -270,15 +267,17 @@ export async function fetchStaffUsers(options?: { forceFresh?: boolean }): Promi
     },
     staleTime: 10 * 60 * 1000, // 10 min freshness
   });
+
+export async function fetchStaffUsers(options?: { forceFresh?: boolean }): Promise<StaffUser[]> {
+  if (options?.forceFresh) {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.staff.all() });
+  }
+  return queryClient.fetchQuery(fetchStaffUsersOptions());
 }
 
 /** Hook for components consuming staff users reactively */
 export function useStaffUsersQuery() {
-  return useQuery({
-    queryKey: queryKeys.staff.all(),
-    queryFn: () => fetchStaffUsers(),
-    staleTime: 10 * 60 * 1000,
-  });
+  return useQuery(fetchStaffUsersOptions());
 }
 
 export async function primeStaffUsersCache(): Promise<void> {
@@ -306,7 +305,7 @@ export class StaffUserService {
 
   /**
    * The offline/backend-unreachable fallback login path in `AuthContext.tsx`
-   * calls these — there is no more local plaintext-credential store (real
+   * calls these â€” there is no more local plaintext-credential store (real
    * passwords only ever live, hashed, on the backend), so they always
    * report "no local credential", correctly failing that fallback closed.
    */
@@ -317,7 +316,7 @@ export class StaffUserService {
     return undefined;
   }
   static recordLogin(_id: string): void {
-    // No-op — real last-login tracking happens server-side (`PortalUser.lastLoginAt`).
+    // No-op â€” real last-login tracking happens server-side (`PortalUser.lastLoginAt`).
   }
 
   static getAuditLogs(): StaffAuditLogEntry[] {
@@ -370,7 +369,7 @@ export class StaffUserService {
     return cachedStaffUsers.some((u) => u.username && u.username.toLowerCase() === clean && u.id !== currentId);
   }
 
-  /** staff.md §5 — guidance only; never auto-grants access. */
+  /** staff.md Â§5 â€” guidance only; never auto-grants access. */
   static isPortalEligible(category: StaffCategory): boolean {
     return PORTAL_ELIGIBLE_CATEGORIES.includes(category);
   }
@@ -383,8 +382,8 @@ export class StaffUserService {
   }
 
   /**
-   * `POST /staff` — the full Add Staff wizard (Staff Portal Access Salary
-   * Commission.pdf §2) in ONE request: Staff Master, Weekly Timing, Salary
+   * `POST /staff` â€” the full Add Staff wizard (Staff Portal Access Salary
+   * Commission.pdf Â§2) in ONE request: Staff Master, Weekly Timing, Salary
    * Profile, Commission Setup and Bank Account are saved in a single backend
    * transaction, so a failure never leaves a half-created staff member.
    * Portal access stays a separate workflow.
@@ -422,7 +421,7 @@ export class StaffUserService {
 
   /**
    * `PATCH /staff/:id` for the Staff Master, then only the wizard sections the
-   * user actually changed — each is effective-dated server-side (history kept).
+   * user actually changed â€” each is effective-dated server-side (history kept).
    * Salary is saved before commission because commission is only allowed on a
    * "+ Commission" salary type.
    */
@@ -468,7 +467,7 @@ export class StaffUserService {
           await call();
         } catch (err: any) {
           await fetchStaffUsers({ forceFresh: true });
-          return { success: false, error: `Staff record updated, but ${label} failed — ${apiError(err, 'unknown error')}` };
+          return { success: false, error: `Staff record updated, but ${label} failed â€” ${apiError(err, 'unknown error')}` };
         }
       }
 
@@ -519,7 +518,7 @@ export class StaffUserService {
   }
 
   /**
-   * Separate Portal Access workflow (staff.md §5) — grants an existing
+   * Separate Portal Access workflow (staff.md Â§5) â€” grants an existing
    * STAFF_RECORD_ONLY staff member a login on one of the existing HMS
    * portals. Never called from the Add/Edit Staff form.
    */
@@ -639,9 +638,9 @@ export class StaffUserService {
     }
   }
 
-  // ── v7.2 Salary Profile (HMS_V7.2_NEW_REQUIREMENTS.md §2.7) ─────────────
+  // â”€â”€ v7.2 Salary Profile (HMS_V7.2_NEW_REQUIREMENTS.md Â§2.7) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   // Creating a new profile server-side closes out whichever row was
-  // previously current — this is a "set current profile" action, not a
+  // previously current â€” this is a "set current profile" action, not a
   // patch, matching StaffEmploymentHistory/DoctorCommissionRule's
   // effective-dated-history pattern.
   static async saveSalaryProfile(
@@ -674,14 +673,14 @@ export class StaffUserService {
     }
   }
 
-  /** Staff 360° read — current salary profile + commission rules, used by the Salary Profile modal to prefill. */
+  /** Staff 360Â° read â€” current salary profile + commission rules, used by the Salary Profile modal to prefill. */
   static async fetchFullProfile(id: string): Promise<Record<string, any>> {
     const res = await apiClient.get<{ data: Record<string, any> }>(`/staff/${id}/360`);
     return res.data.data;
   }
 
-  // ── v7.2 Doctor Clinical Discharge Authorization (HMS_V7.2_NEW_REQUIREMENTS.md
-  // §2.4) — a credential separate from the portal login above; usable even
+  // â”€â”€ v7.2 Doctor Clinical Discharge Authorization (HMS_V7.2_NEW_REQUIREMENTS.md
+  // Â§2.4) â€” a credential separate from the portal login above; usable even
   // for a Staff Record Only doctor. Consumed later by the Admission
   // Portal's discharge re-authentication popup (not built in this phase).
 
@@ -867,7 +866,7 @@ export class StaffUserService {
               row['Status (Active/Inactive)'] || row['Status'] || row.status || row.Status || 'ACTIVE'
             ).trim().toUpperCase();
 
-            // Employee Code is optional — if blank, auto-generate sequential code without database UUIDs
+            // Employee Code is optional â€” if blank, auto-generate sequential code without database UUIDs
             let employeeCode = rawEmployeeCode;
             if (employeeCode) {
               if (existingCodes.has(employeeCode.toLowerCase())) {
@@ -1111,7 +1110,7 @@ export class StaffUserService {
             password: tempPassword,
           });
           if (!portalResult.success) {
-            failures.push(`${row.employeeCode}: staff record created, but portal access failed — ${portalResult.error}`);
+            failures.push(`${row.employeeCode}: staff record created, but portal access failed â€” ${portalResult.error}`);
           } else {
             generatedCredentials.push({
               employeeCode: row.employeeCode,
@@ -1149,3 +1148,8 @@ export class StaffUserService {
     XLSX.writeFile(wb, `staff_temporary_credentials_${Date.now()}.xlsx`);
   }
 }
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedStaffUsers = [];
+});

@@ -19,7 +19,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useRouter } from '../../context/RouterContext';
 import { Modal } from '../../components/common/Modal';
-import { useHospitalProfile, fetchPublicHospitalProfile } from '../../services/hospitalProfileService';
+import { usePublicHospitalProfile, fetchPublicHospitalProfile } from '../../services/hospitalProfileService';
 
 export interface CentralHospitalLoginScreenProps {
   onLoginSuccess?: (portal: PortalKey) => void;
@@ -59,7 +59,7 @@ export const CentralHospitalLoginScreen: React.FC<CentralHospitalLoginScreenProp
   const { login } = useAuth();
   const { navigate } = useRouter();
   const toast = useToast();
-  const hospitalProfile = useHospitalProfile();
+  const hospitalProfile = usePublicHospitalProfile();
 
   React.useEffect(() => {
     fetchPublicHospitalProfile().catch(() => {});

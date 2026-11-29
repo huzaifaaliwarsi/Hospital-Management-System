@@ -1,3 +1,4 @@
+import { scopedKey, onSessionReset } from './sessionScope';
 import { QueryClient } from '@tanstack/react-query';
 
 /**
@@ -24,113 +25,117 @@ export const queryClient = new QueryClient({
  * Canonical Type-Safe Query Keys Factory for HMS Software
  * Guarantees consistent naming, parameter scoping, and multi-user/portal isolation.
  */
+export { scopedKey } from './sessionScope';
+
+onSessionReset(() => { void queryClient.cancelQueries(); queryClient.clear(); });
+
 export const queryKeys = {
   // 1. Core Hospital Setup & Reference Data
-  hospitalProfile: () => ['setup', 'hospital-profile'] as const,
-  floors: () => ['setup', 'floors'] as const,
+  publicHospitalProfile: () => ['public', 'hospital-profile'] as const,
+  hospitalProfile: () => scopedKey(['setup', 'hospital-profile'] as const),
+  floors: () => scopedKey(['setup', 'floors'] as const),
   departments: {
-    all: () => ['setup', 'departments'] as const,
-    detail: (id: string) => ['setup', 'departments', id] as const,
+    all: () => scopedKey(['setup', 'departments'] as const),
+    detail: (id: string) => scopedKey(['setup', 'departments', id] as const),
   },
   services: {
-    all: () => ['setup', 'services'] as const,
-    list: (filters?: Record<string, any>) => ['setup', 'services', 'list', filters || {}] as const,
-    detail: (id: string) => ['setup', 'services', id] as const,
+    all: () => scopedKey(['setup', 'services'] as const),
+    list: (filters?: Record<string, any>) => scopedKey(['setup', 'services', 'list', filters || {}] as const),
+    detail: (id: string) => scopedKey(['setup', 'services', id] as const),
   },
   wards: {
-    all: () => ['setup', 'wards'] as const,
-    hierarchy: () => ['setup', 'wards', 'hierarchy'] as const,
-    detail: (id: string) => ['setup', 'wards', id] as const,
+    all: () => scopedKey(['setup', 'wards'] as const),
+    hierarchy: () => scopedKey(['setup', 'wards', 'hierarchy'] as const),
+    detail: (id: string) => scopedKey(['setup', 'wards', id] as const),
   },
   staff: {
-    all: () => ['staff'] as const,
-    list: (filters?: Record<string, any>) => ['staff', 'list', filters || {}] as const,
-    doctors: () => ['staff', 'doctors'] as const,
-    detail: (id: string) => ['staff', id] as const,
+    all: () => scopedKey(['staff'] as const),
+    list: (filters?: Record<string, any>) => scopedKey(['staff', 'list', filters || {}] as const),
+    doctors: () => scopedKey(['staff', 'doctors'] as const),
+    detail: (id: string) => scopedKey(['staff', id] as const),
   },
   panels: {
-    all: () => ['panels'] as const,
-    detail: (id: string) => ['panels', id] as const,
+    all: () => scopedKey(['panels'] as const),
+    detail: (id: string) => scopedKey(['panels', id] as const),
   },
   shifts: {
-    all: () => ['shifts'] as const,
+    all: () => scopedKey(['shifts'] as const),
   },
   outsourcedProviders: {
-    all: () => ['outsourced-providers'] as const,
+    all: () => scopedKey(['outsourced-providers'] as const),
   },
-  adminUsers: () => ['setup', 'admin-users'] as const,
+  adminUsers: () => scopedKey(['setup', 'admin-users'] as const),
 
   // 2. Notifications & User Heartbeat (Isolated by Portal & User)
   notifications: {
-    all: () => ['notifications'] as const,
-    list: (portal: string, userId?: string) => ['notifications', portal, userId || 'anonymous'] as const,
-    unreadCount: (portal: string, userId?: string) => ['notifications', 'unread', portal, userId || 'anonymous'] as const,
+    all: () => scopedKey(['notifications'] as const),
+    list: (portal: string, userId?: string) => scopedKey(['notifications', portal, userId || 'anonymous'] as const),
+    unreadCount: (portal: string, userId?: string) => scopedKey(['notifications', 'unread', portal, userId || 'anonymous'] as const),
   },
 
   // 3. Role-Based Dashboards
   dashboard: {
-    all: () => ['dashboard'] as const,
-    superAdmin: (preset: string, fromDate?: string, toDate?: string) =>
-      ['dashboard', 'super-admin', { preset, fromDate, toDate }] as const,
-    admin: (preset: string) => ['dashboard', 'admin', preset] as const,
-    frontDesk: (date: string, userId: string) => ['dashboard', 'front-desk', date, userId] as const,
-    admission: () => ['dashboard', 'admission'] as const,
-    inventory: () => ['dashboard', 'inventory'] as const,
+    all: () => scopedKey(['dashboard'] as const),
+    superAdmin: (preset: string, fromDate?: string, toDate?: string) => scopedKey(['dashboard', 'super-admin', { preset, fromDate, toDate }] as const),
+    admin: (preset: string) => scopedKey(['dashboard', 'admin', preset] as const),
+    frontDesk: (date: string, userId: string) => scopedKey(['dashboard', 'front-desk', date, userId] as const),
+    admission: () => scopedKey(['dashboard', 'admission'] as const),
+    inventory: () => scopedKey(['dashboard', 'inventory'] as const),
   },
 
   // 4. Patient Registry & Intake
   patients: {
-    all: () => ['patients'] as const,
-    list: (params?: Record<string, any>) => ['patients', 'list', params || {}] as const,
-    detail: (id: string) => ['patients', id] as const,
-    encounters: (patientId: string) => ['patients', patientId, 'encounters'] as const,
+    all: () => scopedKey(['patients'] as const),
+    list: (params?: Record<string, any>) => scopedKey(['patients', 'list', params || {}] as const),
+    detail: (id: string) => scopedKey(['patients', id] as const),
+    encounters: (patientId: string) => scopedKey(['patients', patientId, 'encounters'] as const),
   },
 
   // 5. Billing, Cash & Invoices
   invoices: {
-    all: () => ['invoices'] as const,
-    list: (filters?: Record<string, any>) => ['invoices', 'list', filters || {}] as const,
-    detail: (id: string) => ['invoices', 'detail', id] as const,
-    pendingDischarge: () => ['invoices', 'pending-discharge'] as const,
+    all: () => scopedKey(['invoices'] as const),
+    list: (filters?: Record<string, any>) => scopedKey(['invoices', 'list', filters || {}] as const),
+    detail: (id: string) => scopedKey(['invoices', 'detail', id] as const),
+    pendingDischarge: () => scopedKey(['invoices', 'pending-discharge'] as const),
   },
   cash: {
-    balance: (userId: string, date?: string) => ['cash', 'balance', userId, date || 'today'] as const,
-    settlements: (userId?: string) => ['cash', 'settlements', userId || 'all'] as const,
+    balance: (userId: string, date?: string) => scopedKey(['cash', 'balance', userId, date || 'today'] as const),
+    settlements: (userId?: string) => scopedKey(['cash', 'settlements', userId || 'all'] as const),
   },
 
   // 6. Admissions & Inpatient Management
   admissions: {
-    all: () => ['admissions'] as const,
-    list: (filters?: Record<string, any>) => ['admissions', 'list', filters || {}] as const,
-    active: () => ['admissions', 'active'] as const,
-    planned: () => ['admissions', 'planned'] as const,
-    detail: (id: string) => ['admissions', 'detail', id] as const,
-    services: (admissionId: string) => ['admissions', admissionId, 'services'] as const,
-    bedBoard: () => ['admissions', 'bed-board'] as const,
+    all: () => scopedKey(['admissions'] as const),
+    list: (filters?: Record<string, any>) => scopedKey(['admissions', 'list', filters || {}] as const),
+    active: () => scopedKey(['admissions', 'active'] as const),
+    planned: () => scopedKey(['admissions', 'planned'] as const),
+    detail: (id: string) => scopedKey(['admissions', 'detail', id] as const),
+    services: (admissionId: string) => scopedKey(['admissions', admissionId, 'services'] as const),
+    bedBoard: () => scopedKey(['admissions', 'bed-board'] as const),
   },
 
   // 7. Pharmacy Integration & Settlements
   pharmacyBridge: {
-    all: () => ['pharmacy-bridge'] as const,
-    requests: (filters?: Record<string, any>) => ['pharmacy-bridge', 'requests', filters || {}] as const,
-    settlements: (status?: string) => ['pharmacy-bridge', 'settlements', status || 'ALL'] as const,
+    all: () => scopedKey(['pharmacy-bridge'] as const),
+    requests: (filters?: Record<string, any>) => scopedKey(['pharmacy-bridge', 'requests', filters || {}] as const),
+    settlements: (status?: string) => scopedKey(['pharmacy-bridge', 'settlements', status || 'ALL'] as const),
   },
 
   // 8. Management Reporting & Finance
   reports: {
-    all: () => ['reports'] as const,
-    financial: (type: string, params: Record<string, any>) => ['reports', 'financial', type, params] as const,
-    incomeExpense: (params: Record<string, any>) => ['reports', 'income-expense', params] as const,
-    operatingProfit: (params: Record<string, any>) => ['reports', 'operating-profit', params] as const,
+    all: () => scopedKey(['reports'] as const),
+    financial: (type: string, params: Record<string, any>) => scopedKey(['reports', 'financial', type, params] as const),
+    incomeExpense: (params: Record<string, any>) => scopedKey(['reports', 'income-expense', params] as const),
+    operatingProfit: (params: Record<string, any>) => scopedKey(['reports', 'operating-profit', params] as const),
   },
 
   // 9. Inventory & Suppliers
   inventory: {
-    all: () => ['inventory'] as const,
-    stockItems: (category?: string) => ['inventory', 'stock-items', category || 'all'] as const,
-    suppliers: () => ['inventory', 'suppliers'] as const,
-    supplierLedger: (supplierId: string) => ['inventory', 'suppliers', supplierId, 'ledger'] as const,
-    expenses: (params?: Record<string, any>) => ['inventory', 'expenses', params || {}] as const,
+    all: () => scopedKey(['inventory'] as const),
+    stockItems: (category?: string) => scopedKey(['inventory', 'stock-items', category || 'all'] as const),
+    suppliers: () => scopedKey(['inventory', 'suppliers'] as const),
+    supplierLedger: (supplierId: string) => scopedKey(['inventory', 'suppliers', supplierId, 'ledger'] as const),
+    expenses: (params?: Record<string, any>) => scopedKey(['inventory', 'expenses', params || {}] as const),
   },
 };
 

@@ -29,6 +29,7 @@ export async function runStep4Suite() {
   console.log('=== HMS STEP 4 REGRESSION TESTS — Billing, Finance, Reports & Polling ===');
 
   const qc = createTestQueryClient();
+  try {
   qc.clear();
 
   // ── Test 19: Invoices List & Filter Isolation ─────────────────────────────
@@ -159,11 +160,12 @@ export async function runStep4Suite() {
   console.log('✔ Test 24 Passed: Cashier balance isolation and 100% session purge verified.');
 
   console.log('\n>>> ALL STEP 4 TESTS (19-24) PASSED CLEANLY (100%) <<<');
+  } finally { qc.clear(); }
 }
 
 if (process.argv[1]?.includes('hms-step4-caching.test')) {
   runStep4Suite().catch((err) => {
     console.error('\nFAILED STEP 4 TEST SUITE:', err);
-    process.exit(1);
+    process.exitCode = 1;
   });
 }

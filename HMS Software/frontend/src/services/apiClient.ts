@@ -1,3 +1,5 @@
+import { invalidateAfterMutation } from '../mutationInvalidation';
+import { getSessionScope, getSessionSignal, endSession, onSessionReset } from '../sessionScope';
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 
 const isLocalhost =
@@ -15,6 +17,7 @@ const BASE_URL =
 export const apiClient: AxiosInstance = axios.create({
   baseURL: BASE_URL,
   withCredentials: true,
+  timeout: 30_000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -92,6 +95,10 @@ export const AUTH_SESSION_EXPIRED_EVENT = 'auth:session-expired';
 // Attach Bearer token to all outgoing requests
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    const scoped = config as InternalAxiosRequestConfig & { _sessionGeneration?: number };
+    scoped._sessionGeneration ??= getSessionScope().generation;
+    if (scoped._sessionGeneration !== getSessionScope().generation) throw new axios.CanceledError('Session changed');
+    config.signal = AbortSignal.any([getSessionSignal(), ...(config.signal ? [config.signal as AbortSignal] : [])]);
     const token = getStoredAccessToken();
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -115,15 +122,24 @@ function resolvePendingRequests(token: string | null) {
   pendingRequests = [];
 }
 
+onSessionReset(() => { resolvePendingRequests(null); isRefreshing = false; });
+
 // Global response error interceptor: extracts clear backend error messages
 apiClient.interceptors.response.use(
-  (response) => response,
+  async (response) => {
+    if ((response.config as any)._sessionGeneration !== getSessionScope().generation) throw new axios.CanceledError('Session changed');
+    await invalidateAfterMutation(response.config.method, response.config.url);
+    if ((response.config as any)._sessionGeneration !== getSessionScope().generation) throw new axios.CanceledError('Session changed');
+    return response;
+  },
   async (error: AxiosError<{ error?: { message?: string; code?: string }; message?: string }>) => {
     const originalRequest = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
+    if (axios.isCancel(error) || (originalRequest && (originalRequest as any)._sessionGeneration !== getSessionScope().generation)) return Promise.reject(new axios.CanceledError('Request superseded'));
     const isAuthEndpoint = originalRequest?.url?.includes('/auth/login') || originalRequest?.url?.includes('/auth/refresh');
 
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint) {
       if (isRefreshing) {
+        originalRequest._retry = true;
         // Another request already triggered a refresh — wait for it instead of firing a duplicate.
         return new Promise((resolve, reject) => {
           pendingRequests.push((token) => {
@@ -141,6 +157,7 @@ apiClient.interceptors.response.use(
       isRefreshing = true;
       try {
         const refreshRes = await apiClient.post<{ data: { accessToken: string } }>('/auth/refresh');
+        if ((originalRequest as any)._sessionGeneration !== getSessionScope().generation) throw new axios.CanceledError('Session changed');
         const newToken = refreshRes.data?.data?.accessToken;
         if (!newToken) throw new Error('Refresh response carried no access token');
 
@@ -151,12 +168,14 @@ apiClient.interceptors.response.use(
         (originalRequest.headers as Record<string, string>).Authorization = `Bearer ${newToken}`;
         return apiClient(originalRequest);
       } catch (refreshError) {
+        if ((originalRequest as any)._sessionGeneration !== getSessionScope().generation) return Promise.reject(new axios.CanceledError('Session changed'));
         resolvePendingRequests(null);
+        endSession();
         clearStoredSession();
         window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT));
         return Promise.reject(error);
       } finally {
-        isRefreshing = false;
+        if ((originalRequest as any)._sessionGeneration === getSessionScope().generation) isRefreshing = false;
       }
     }
 

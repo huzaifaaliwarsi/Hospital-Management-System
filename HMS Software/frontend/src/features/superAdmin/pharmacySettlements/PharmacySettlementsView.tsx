@@ -1,3 +1,5 @@
+import { getSessionScope } from '../../../sessionScope';
+import { useQuery } from '@tanstack/react-query';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Landmark, Loader2, AlertTriangle, CheckCircle2, Send, RefreshCw } from 'lucide-react';
 import { formatPKR } from '../../../utils/formatters';
@@ -5,7 +7,7 @@ import {
   PharmacySettlement,
   SettlementPaymentMethod,
   SETTLEMENT_PAYMENT_METHOD_LABELS,
-  fetchPharmacySettlements,
+  fetchPharmacySettlementsOptions,
   releasePharmacySettlement,
 } from '../../../services/pharmacySettlementService';
 import { queryClient, queryKeys } from '../../../queryClient';
@@ -31,9 +33,6 @@ const STATUS_STYLE: Record<string, string> = {
  */
 export const PharmacySettlementsView: React.FC = () => {
   const toast = useToast();
-  const [settlements, setSettlements] = useState<PharmacySettlement[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'All' | 'PENDING' | 'SETTLED'>('PENDING');
 
   const [activeRow, setActiveRow] = useState<PharmacySettlement | null>(null);
@@ -43,54 +42,11 @@ export const PharmacySettlementsView: React.FC = () => {
   const [remarks, setRemarks] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const isPollingRef = React.useRef(false);
-
-  const load = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      setSettlements(await fetchPharmacySettlements());
-    } catch (err: any) {
-      setLoadError(err?.response?.data?.error?.message || err?.message || 'Failed to load pharmacy settlements.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-
-    const syncFresh = async () => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      if (isPollingRef.current) return;
-      isPollingRef.current = true;
-      try {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.pharmacyBridge.settlements() });
-        const data = await fetchPharmacySettlements();
-        setSettlements(data);
-      } catch {
-        // Retain last successful list
-      } finally {
-        isPollingRef.current = false;
-      }
-    };
-
-    const interval = setInterval(syncFresh, 6000);
-
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        syncFresh();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-    window.addEventListener('focus', handleVisibility);
-
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      window.removeEventListener('focus', handleVisibility);
-    };
-  }, []);
+  const settlementQuery = useQuery({ ...fetchPharmacySettlementsOptions(), refetchInterval: 6000, refetchIntervalInBackground: false, refetchOnWindowFocus: true });
+  const settlements = settlementQuery.data || [];
+  const isLoading = settlementQuery.isPending;
+  const loadError = settlementQuery.error?.message || null;
+  const load = async () => { await settlementQuery.refetch(); };
 
   const filtered = useMemo(() => {
     if (statusFilter === 'All') return settlements;
@@ -110,7 +66,7 @@ export const PharmacySettlementsView: React.FC = () => {
     setPaymentReference('');
     setRemarks('');
     setFormError(null);
-    const saved = localStorage.getItem('pharmacy-release:' + row.id);
+    const saved = localStorage.getItem(`pharmacy-release:${getSessionScope().userId}:` + row.id);
     if (saved) {
       try {
         const draft = JSON.parse(saved);
@@ -127,18 +83,22 @@ export const PharmacySettlementsView: React.FC = () => {
   const handleRelease = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeRow) return;
+    if (localStorage.getItem('pharmacy-release:' + activeRow.id)) {
+      setFormError('A payment attempt from an earlier session needs reconciliation before another release.');
+      return;
+    }
     if (!releaseAmount || releaseAmount <= 0) {
       setFormError('Enter a valid amount to release.');
       return;
     }
-    if (releaseAmount > activeRow.remainingAmount && !localStorage.getItem('pharmacy-release:' + activeRow.id)) {
+    if (releaseAmount > activeRow.remainingAmount && !localStorage.getItem(`pharmacy-release:${getSessionScope().userId}:` + activeRow.id)) {
       setFormError(`Cannot release more than the remaining amount (${formatPKR(activeRow.remainingAmount)}).`);
       return;
     }
     setIsSaving(true);
     setFormError(null);
     try {
-      const storageKey = 'pharmacy-release:' + activeRow.id;
+      const storageKey = `pharmacy-release:${getSessionScope().userId}:` + activeRow.id;
       const saved = localStorage.getItem(storageKey);
       const values = {
         idempotencyKey: saved ? JSON.parse(saved).idempotencyKey : crypto.randomUUID(),
@@ -162,7 +122,7 @@ export const PharmacySettlementsView: React.FC = () => {
     } catch (err: any) {
       const msg = err?.response?.data?.error?.message || err?.message || 'Failed to release settlement.';
       if (err?.response?.data?.error?.details?.paymentNotPosted === true) {
-        localStorage.removeItem('pharmacy-release:' + activeRow.id);
+        localStorage.removeItem(`pharmacy-release:${getSessionScope().userId}:` + activeRow.id);
       }
       setFormError(msg);
       toast.error(msg, 'Release Failed');

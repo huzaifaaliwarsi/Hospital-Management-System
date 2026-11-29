@@ -319,7 +319,6 @@ export async function fetchCashierPerformance(range: RangeParams): Promise<Repor
   };
 }
 
-
 export interface FinancialExceptionRow {
   type: 'DISCOUNT' | 'REFUND' | 'VOID';
   reference: string;

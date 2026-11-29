@@ -142,7 +142,8 @@ export const ExpenseManagementView: React.FC = () => {
             <Plus className="h-4 w-4" /> Add Expense
           </button>
         }
-        fetchReport={(range) => fetchExpenses(range, filters)}
+        queryScope={filters}
+      fetchReport={(range) => fetchExpenses(range, filters)}
         onResetExtraFilters={reset}
         extraFilters={
           <>

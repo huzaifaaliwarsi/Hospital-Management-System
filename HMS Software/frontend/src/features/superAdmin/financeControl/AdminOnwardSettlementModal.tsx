@@ -88,6 +88,12 @@ export const AdminOnwardSettlementModal: React.FC<AdminOnwardSettlementModalProp
 
     setIsSaving(true);
     try {
+      const freshBalance = await frontdeskApiService.getCashBalance();
+      const freshExpected = Number(freshBalance.summary?.expectedPhysicalCash ?? 0);
+      if (freshExpected !== expectedCash) {
+        setExpectedCash(freshExpected);
+        throw new Error('Cash balance changed. Review the updated amount and confirm again.');
+      }
       await submitSettlement({
         physicalCash: countedAmount,
         handoverAmount: countedAmount,

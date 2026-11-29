@@ -79,15 +79,19 @@ function toSettlement(raw: Record<string, any>): PharmacySettlement {
   };
 }
 
-export async function fetchPharmacySettlements(): Promise<PharmacySettlement[]> {
-  const cacheKey = queryKeys.pharmacyBridge.settlements();
-  const cached = queryClient.getQueryData<PharmacySettlement[]>(cacheKey);
-  if (cached) return cached;
+export const fetchPharmacySettlementsOptions = () => ({
+    queryKey: queryKeys.pharmacyBridge.settlements(), staleTime: 15_000,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
 
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/pharmacy-bridge/settlements');
+  const res = await apiClient.get<{ data: Record<string, any>[] }>('/pharmacy-bridge/settlements', { signal });
   const settlements = res.data.data.map(toSettlement);
-  queryClient.setQueryData(cacheKey, settlements);
-  return settlements;
+      return settlements;
+    },
+  });
+
+export async function fetchPharmacySettlements(): Promise<PharmacySettlement[]> {
+
+  return await queryClient.fetchQuery(fetchPharmacySettlementsOptions());
 }
 
 export async function releasePharmacySettlement(

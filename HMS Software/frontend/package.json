@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "npx tsx src/__tests__/hms-query-caching.test.ts"
+    "test": "tsx src/__tests__/hms-master-regression-suite.test.ts && tsx --test src/__tests__/hms-services-regression.test.ts src/utils/patientSearchDetails.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

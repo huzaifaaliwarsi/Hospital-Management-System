@@ -154,7 +154,7 @@ const MainPortalRouter: React.FC = () => {
 
   // Render the authorized portal view inside the scoped PortalLayout
   return (
-    <PortalLayout>
+    <PortalLayout key={`${currentUser.id}:${activePortal}`}>
       <ErrorBoundary>
         {/* Route: Architecture Matrix & Overview (Super Admin Only) */}
         {currentModule === 'matrix' || currentModule === 'architecture' || currentModule === 'portals' ? (

@@ -1,3 +1,4 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
 import { useQuery } from '@tanstack/react-query';
 import { queryClient, queryKeys } from '../queryClient';
@@ -17,7 +18,7 @@ import { formatDisplayDate } from '../utils/dateConstants';
 import { generateNextCode } from '../utils/codeGenerator';
 
 /**
- * Live Services & Rates service — every read/write round-trips through
+ * Live Services & Rates service â€” every read/write round-trips through
  * `/api/v1/setup/services-rates*`. Same in-memory-cache pattern as
  * `departmentService.ts`: `cachedServices` mirrors the last real fetch
  * (never localStorage) so synchronous readers (`getServices`, `getKPIs`,
@@ -137,11 +138,11 @@ export async function fetchNextServiceCode(): Promise<string> {
 
 export interface ServiceQuery { providerType?: 'INTERNAL' | 'OUTSOURCED'; departmentId?: string; outsourcedProviderId?: string; status?: 'ACTIVE' | 'INACTIVE' }
 
-export async function fetchServices(filters: ServiceQuery = {}): Promise<HospitalService[]> {
-  return queryClient.fetchQuery({
+export const fetchServicesOptions = (filters: ServiceQuery = {}) => ({
     queryKey: queryKeys.services.list(filters),
-    queryFn: async () => {
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/services-rates', {
+        signal,
         params: { providerType: 'INTERNAL', status: 'ACTIVE', ...filters, selectable: true },
       });
       const rows = res.data.data.map(toHospitalService);
@@ -156,18 +157,17 @@ export async function fetchServices(filters: ServiceQuery = {}): Promise<Hospita
     },
     staleTime: 10 * 60 * 1000, // 10 min freshness
   });
+
+export async function fetchServices(filters: ServiceQuery = {}): Promise<HospitalService[]> {
+  return queryClient.fetchQuery(fetchServicesOptions(filters));
 }
 
 /** Hook for components consuming service catalog reactively */
 export function useServicesQuery(filters: ServiceQuery = {}) {
-  return useQuery({
-    queryKey: queryKeys.services.list(filters),
-    queryFn: () => fetchServices(filters),
-    staleTime: 10 * 60 * 1000,
-  });
+  return useQuery(fetchServicesOptions(filters));
 }
 
-/** Async warm-up — call once at app startup so sync readers below have real data. */
+/** Async warm-up â€” call once at app startup so sync readers below have real data. */
 export async function primeServicesCache(): Promise<void> {
   try {
     await fetchServices();
@@ -205,7 +205,7 @@ export class ServiceRatesService {
 
   static validateServiceCode(code: string, currentId?: string, additionalServices?: HospitalService[]): { isValid: boolean; message?: string } {
     const trimmed = code.trim().toUpperCase();
-    // Optional — left blank, the backend auto-generates a unique code.
+    // Optional â€” left blank, the backend auto-generates a unique code.
     if (!trimmed) return { isValid: true };
     const validPattern = /^[A-Z0-9-]+$/;
     if (!validPattern.test(trimmed)) {
@@ -472,7 +472,7 @@ export class ServiceRatesService {
         if (found) matchedUnit = found;
       }
 
-      // Code is optional — left blank, auto-generated sequentially without database UUID
+      // Code is optional â€” left blank, auto-generated sequentially without database UUID
       let serviceCode = rawCode;
       if (serviceCode) {
         if (!/^[A-Z0-9_-]+$/.test(serviceCode)) {
@@ -586,3 +586,8 @@ export class ServiceRatesService {
     return { imported, failures };
   }
 }
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedServices = [];
+});

@@ -51,6 +51,7 @@ export const EncounterRegisterView: React.FC = () => {
       icon={ClipboardList}
       filenamePrefix="Encounter_Register"
       showKpis={true}
+      queryScope={filters}
       fetchReport={(range) => fetchEncounterRegister(range, filters)}
       onResetExtraFilters={reset}
       extraFilters={
@@ -118,7 +119,8 @@ export const InvoiceRegisterView: React.FC = () => {
         icon={FileSpreadsheet}
         filenamePrefix="Invoice_Register"
         showKpis={true}
-        fetchReport={(range) => fetchInvoiceRegister(range, filters)}
+        queryScope={filters}
+      fetchReport={(range) => fetchInvoiceRegister(range, filters)}
         onResetExtraFilters={reset}
         extraFilters={
           <>
@@ -293,6 +295,7 @@ export const CollectionReportViewPage: React.FC = () => {
       icon={Wallet}
       filenamePrefix="Collection_Report"
       showKpis={true}
+      queryScope={filters}
       fetchReport={(range) => fetchCollectionReport(range, filters)}
       onResetExtraFilters={reset}
       extraFilters={
@@ -334,7 +337,8 @@ export const OutstandingInvoicesView: React.FC = () => {
         icon={AlertCircle}
         filenamePrefix="Outstanding_Invoices"
         showKpis={true}
-        fetchReport={(range) => fetchOutstandingInvoices(range, filters)}
+        queryScope={filters}
+      fetchReport={(range) => fetchOutstandingInvoices(range, filters)}
         onResetExtraFilters={reset}
         extraFilters={
           <>
@@ -445,7 +449,8 @@ export const FinancialExceptionsReportView: React.FC = () => {
         icon={Tag}
         filenamePrefix="Discounts_Refunds_Voids"
         showKpis={true}
-        fetchReport={(range) => fetchFinancialExceptions(range, filters)}
+        queryScope={filters}
+      fetchReport={(range) => fetchFinancialExceptions(range, filters)}
         onResetExtraFilters={reset}
         extraFilters={
           <>
@@ -515,6 +520,7 @@ export const DepartmentRevenueReportView: React.FC = () => {
       subtitle="Billing and collections by department and service."
       icon={Building2}
       filenamePrefix="Department_Revenue"
+      queryScope={filters}
       fetchReport={(range) => fetchDepartmentRevenue(range, filters)}
       onResetExtraFilters={reset}
       extraFilters={
@@ -545,6 +551,7 @@ export const AdmissionPaymentCollectionsView: React.FC = () => {
       icon={CreditCard}
       filenamePrefix="Admission_Payment_Collections"
       showKpis={true}
+      queryScope={filters}
       fetchReport={(range) => fetchAdmissionPaymentCollections(range, filters)}
       onResetExtraFilters={reset}
       noTotalColumns={['Hospital Due', 'Remaining Due']}

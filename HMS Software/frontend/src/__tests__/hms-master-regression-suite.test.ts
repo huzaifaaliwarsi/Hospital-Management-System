@@ -26,22 +26,22 @@ async function runMasterSuite() {
   console.log('\n>>> [PHASE 3] Executing Step 4 Billing, Finance, Reports & Polling Tests (19–24)...');
   await runStep4Suite();
 
-  console.log('\n>>> [PHASE 4] Executing Step 5 Final Audit, Concurrency & Security Tests (25–30)...');
+  console.log('\n>>> [PHASE 4] Executing Step 5 Synthetic Contract, Concurrency & Security Tests (25–30)...');
   await runStep5FinalAuditSuite();
 
   const totalTime = performance.now() - suiteStart;
   console.log('\n================================================================');
-  console.log(`  >>> ALL 30 MASTER TESTS PASSED CLEANLY (100% SUCCESS) <<<`);
+  console.log(`  >>> ALL 30 SYNTHETIC CONTRACT TESTS PASSED <<<`);
   console.log(`  Total Execution Time: ${totalTime.toFixed(2)}ms`);
   console.log('  Step 1: Foundation, Lifecycle & Pilot Services       [PASS]');
   console.log('  Step 2: Reference Data Caching & Fast Nav            [PASS]');
   console.log('  Step 3: Dashboards & Core Operational Modules        [PASS]');
   console.log('  Step 4: Billing, Finance, Reports & Polling Guard   [PASS]');
-  console.log('  Step 5: Final Performance Audit & Production Ready   [PASS]');
+  console.log('  Step 5: Synthetic Contracts (not browser validation)   [PASS]');
   console.log('================================================================\n');
 }
 
 runMasterSuite().catch((err) => {
   console.error('\n>>> MASTER REGRESSION SUITE FAILED:', err);
-  process.exit(1);
+  process.exitCode = 1;
 });

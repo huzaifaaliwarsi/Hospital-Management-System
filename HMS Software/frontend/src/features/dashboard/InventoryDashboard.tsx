@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '../../queryClient';
 import React, { useEffect, useState } from 'react';
 import {
   Package,
@@ -25,54 +27,33 @@ export const InventoryDashboard: React.FC = () => {
   const { navigate } = useRouter();
   const { currentUser } = useAuth();
 
-  const [loading, setLoading] = useState(true);
-  const [items, setItems] = useState<BackendStockItem[]>([]);
-  const [purchases, setPurchases] = useState<any[]>([]);
-  const [departmentIssues, setDepartmentIssues] = useState<any[]>([]);
-  const [summaryData, setSummaryData] = useState<{
-    totalItems: number;
-    totalStockValue: number;
-    lowStockCount: number;
-    outOfStockCount: number;
-    purchasesInRangeAmount: number;
-    issuesInRangeCount: number;
-    supplierPayable: number;
-  }>({
-    totalItems: 0,
-    totalStockValue: 0,
-    lowStockCount: 0,
-    outOfStockCount: 0,
-    purchasesInRangeAmount: 0,
-    issuesInRangeCount: 0,
-    supplierPayable: 0,
-  });
-
-  const loadData = async () => {
-    setLoading(true);
-    try {
+  const inventoryQuery = useQuery({
+    queryKey: queryKeys.dashboard.inventory(), staleTime: 5000,
+    queryFn: async ({ signal }) => {
       const [itemsRes, summaryRes, purchasesRes, deptRes] = await Promise.all([
-        inventoryApiService.getStockItems().catch(() => []),
-        inventoryReportsApiService.getSummary({ preset: 'all' }).catch(() => null),
-        inventoryReportsApiService.getPurchases({ preset: 'all' }).catch(() => ({ rows: [] })),
-        inventoryReportsApiService.getDepartmentIssueReturn({ preset: 'all' }).catch(() => ({ rows: [] })),
+        inventoryApiService.getStockItems(),
+        inventoryReportsApiService.getSummary({ preset: 'all' }),
+        inventoryReportsApiService.getPurchases({ preset: 'all' }),
+        inventoryReportsApiService.getDepartmentIssueReturn({ preset: 'all' }),
       ]);
 
       const loadedItems: BackendStockItem[] = Array.isArray(itemsRes) ? itemsRes : [];
-      setItems(loadedItems);
+
 
       const loadedPurchases = purchasesRes?.rows || [];
-      setPurchases(loadedPurchases);
+
 
       const loadedIssues = deptRes?.rows || [];
-      setDepartmentIssues(loadedIssues);
+
 
       const lowCount = loadedItems.filter(
         (i) => Number(i.currentStock) <= Number(i.reorderLevel) && Number(i.currentStock) > 0
       ).length;
       const outCount = loadedItems.filter((i) => Number(i.currentStock) <= 0).length;
 
+      let summaryData;
       if (summaryRes) {
-        setSummaryData({
+        summaryData = {
           totalItems: summaryRes.totalItems || loadedItems.length,
           totalStockValue: Number(summaryRes.totalStockValue || 0),
           lowStockCount: summaryRes.lowStockCount ?? lowCount,
@@ -80,9 +61,9 @@ export const InventoryDashboard: React.FC = () => {
           purchasesInRangeAmount: Number(summaryRes.purchasesInRangeAmount || 0),
           issuesInRangeCount: summaryRes.issuesInRangeCount || loadedIssues.length,
           supplierPayable: Number(summaryRes.supplierPayable || 0),
-        });
+        };
       } else {
-        setSummaryData({
+        summaryData = {
           totalItems: loadedItems.length,
           totalStockValue: 0,
           lowStockCount: lowCount,
@@ -90,16 +71,18 @@ export const InventoryDashboard: React.FC = () => {
           purchasesInRangeAmount: loadedPurchases.reduce((s: number, p: any) => s + Number(p.totalAmount || 0), 0),
           issuesInRangeCount: loadedIssues.length,
           supplierPayable: 0,
-        });
+        };
       }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
+      signal.throwIfAborted();
+      return { items: loadedItems, purchases: loadedPurchases, departmentIssues: loadedIssues, summaryData };
+    },
+  });
+  const loading = inventoryQuery.isPending;
+  const items = inventoryQuery.data?.items || [];
+  const purchases = inventoryQuery.data?.purchases || [];
+  const departmentIssues = inventoryQuery.data?.departmentIssues || [];
+  const summaryData = inventoryQuery.data?.summaryData || { totalItems: 0, totalStockValue: 0, lowStockCount: 0, outOfStockCount: 0, purchasesInRangeAmount: 0, issuesInRangeCount: 0, supplierPayable: 0 };
+  const loadData = async () => { await inventoryQuery.refetch(); };
 
   const criticalItems = items
     .filter((i) => Number(i.currentStock) <= Number(i.reorderLevel))

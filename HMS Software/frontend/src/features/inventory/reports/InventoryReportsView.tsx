@@ -110,6 +110,7 @@ export const StockMovementReport: React.FC = () => {
         { header: 'Batch', cell: (r: any) => formatShortRef(r.batchNo, undefined, 'BN') },
         { header: 'Actor', cell: (r: any) => r.actor?.username || '—' },
       ]}
+      queryScope={filters}
       fetchReport={async (r) => {
         const res = await inventoryReportsApiService.getStockMovement({ ...range(r), movementType: filters.movementType || undefined });
         return { periodLabel: res.period.label, rows: res.rows };
@@ -151,6 +152,7 @@ export const PurchaseReport: React.FC = () => {
         },
         { header: 'Created By', cell: (r: any) => r.createdByUser?.displayName || r.createdByUser?.username || '—' },
       ]}
+      queryScope={filters}
       fetchReport={async (r) => {
         const res = await inventoryReportsApiService.getPurchases({ ...range(r), paymentMethod: filters.paymentMethod || undefined });
         return { periodLabel: res.period.label, rows: res.rows };
@@ -198,6 +200,7 @@ export const DepartmentIssueReturnReport: React.FC = () => {
         { header: 'Net Qty', align: 'right', cell: (r) => `${r.netQty} ${r.unit}`, excelValue: (r) => r.netQty },
         { header: 'Status', cell: (r) => r.status },
       ]}
+      queryScope={filters}
       fetchReport={async (r) => {
         const res = await inventoryReportsApiService.getDepartmentIssueReturn({ ...range(r), status: filters.status || undefined });
         const rows: FlatIssueLine[] = res.rows.flatMap((req: any) =>
@@ -246,6 +249,7 @@ export const SupplierReport: React.FC = () => {
         { header: 'Running Balance', align: 'right', cell: (r: any) => formatPKR(r.runningBalance ?? r.amount), excelValue: (r: any) => Number(r.runningBalance ?? 0) },
         { header: 'Actor', cell: (r: any) => r.actor?.username || '—' },
       ]}
+      queryScope={filters}
       fetchReport={async (r) => {
         const res = await inventoryReportsApiService.getSuppliers({ ...range(r), transactionType: filters.transactionType || undefined });
         return {
@@ -311,6 +315,7 @@ export const StockStatusReport: React.FC = () => {
         { header: 'Reorder Level', align: 'right', cell: (r: any) => String(r.reorderLevel), excelValue: (r: any) => Number(r.reorderLevel) },
         { header: 'Status', cell: (r: any) => r.status },
       ]}
+      queryScope={filters}
       fetchReport={async () => {
         const res = await inventoryReportsApiService.getStockStatus({ status: filters.status || undefined });
         return { rows: res.rows };

@@ -1,3 +1,4 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
 import { queryClient, queryKeys } from '../queryClient';
 import type {
@@ -169,16 +170,9 @@ function generateRevenueChart(billing: number, collections: number) {
   ];
 }
 
-export const dashboardService = {
-  async fetchSuperAdminDashboard(
-    preset: DateFilterPreset = 'today',
-    fromDate?: string,
-    toDate?: string,
-  ): Promise<ResolvedDashboardState> {
-    const cacheKey = queryKeys.dashboard.superAdmin(preset, fromDate, toDate);
-    // Return fresh cached data immediately (staleTime: 30s)
-    const cached = queryClient.getQueryData<ResolvedDashboardState>(cacheKey);
-    if (cached) return cached;
+export const dashboardOptions = (preset: DateFilterPreset = 'today', fromDate?: string, toDate?: string) => ({
+      queryKey: queryKeys.dashboard.superAdmin(preset, fromDate, toDate), staleTime: 15_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
 
     const params: Record<string, string> = { preset };
     if (preset === 'custom' && fromDate && toDate) {
@@ -187,6 +181,7 @@ export const dashboardService = {
     }
 
     const res = await apiClient.get<{ data: SuperAdminDashboardResponse }>('/reports/dashboard/super-admin', {
+      signal,
       params,
     });
 
@@ -281,8 +276,13 @@ export const dashboardService = {
 
     cachedDashboard = resolved;
     // Store in TanStack Query cache with 30s staleTime
-    queryClient.setQueryData(cacheKey, resolved);
-    return resolved;
+        return resolved;
+      },
+    });
+
+export const dashboardService = {
+  async fetchSuperAdminDashboard(preset: DateFilterPreset = 'today', fromDate?: string, toDate?: string): Promise<ResolvedDashboardState> {
+    return queryClient.fetchQuery(dashboardOptions(preset, fromDate, toDate));
   },
 
   getCachedDashboard(): ResolvedDashboardState | null {
@@ -302,3 +302,8 @@ export const dashboardService = {
     }
   },
 };
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedDashboard = null;
+});

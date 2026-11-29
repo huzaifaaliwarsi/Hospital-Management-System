@@ -67,7 +67,6 @@ function toPaymentRequestRecord(raw: Record<string, any>): PaymentRequestRecord 
   };
 }
 
-
 export async function fetchPaymentRequests(status?: PaymentRequestStatus): Promise<PaymentRequestRecord[]> {
   try {
     const res = await apiClient.get<{ data: Record<string, any>[] }>('/admission-payment-requests', {

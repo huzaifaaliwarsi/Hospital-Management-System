@@ -36,18 +36,14 @@ export interface BackendStockItem {
 export const inventoryApiService = {
   // Suppliers
   async getSuppliers(search?: string) {
-    // Use cache when no search filter (supplier directory is a stable list)
-    if (!search) {
-      const cached = queryClient.getQueryData<BackendSupplier[]>(queryKeys.inventory.suppliers());
-      if (cached) return cached;
-    }
-    const res = await apiClient.get<{ data: BackendSupplier[] }>('/inventory/suppliers', {
-      params: { search },
+    return queryClient.fetchQuery({
+      queryKey: [...queryKeys.inventory.suppliers(), { search: search || '' }],
+      staleTime: 30000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const res = await apiClient.get<{ data: BackendSupplier[] }>('/inventory/suppliers', { params: { search }, signal });
+        return res.data.data;
+      },
     });
-    if (!search) {
-      queryClient.setQueryData(queryKeys.inventory.suppliers(), res.data.data);
-    }
-    return res.data.data;
   },
 
   async createSupplier(data: {
@@ -58,7 +54,7 @@ export const inventoryApiService = {
     terms?: string;
   }) {
     const res = await apiClient.post<{ data: BackendSupplier }>('/inventory/suppliers', data);
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.suppliers() });
+
     return res.data.data;
   },
 
@@ -67,7 +63,7 @@ export const inventoryApiService = {
     data: Partial<{ name: string; contact: string; phone: string; address: string; terms: string; isActive: boolean }>,
   ) {
     const res = await apiClient.patch<{ data: BackendSupplier }>(`/inventory/suppliers/${id}`, data);
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.suppliers() });
+
     return res.data.data;
   },
 
@@ -78,31 +74,26 @@ export const inventoryApiService = {
 
   async deleteSupplier(id: string) {
     const res = await apiClient.delete<{ data: any }>(`/inventory/suppliers/${id}`);
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.suppliers() });
+
     return res.data.data;
   },
 
   async paySupplier(id: string, data: { amount: number; paymentMethod: 'PETTY_CASH' | 'MANAGEMENT_DIRECT' | 'ONLINE'; reference?: string }) {
     const res = await apiClient.post<{ data: any }>(`/inventory/suppliers/${id}/payments`, data);
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.suppliers() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.supplierLedger(id) });
+
     return res.data.data;
   },
 
   // Stock Items
   async getStockItems(search?: string) {
-    // Cache unfiltered list (60s staleTime for inventory — changes only on purchases/adjustments)
-    if (!search) {
-      const cached = queryClient.getQueryData<BackendStockItem[]>(queryKeys.inventory.stockItems());
-      if (cached) return cached;
-    }
-    const res = await apiClient.get<{ data: BackendStockItem[] }>('/inventory/items', {
-      params: { search },
+    return queryClient.fetchQuery({
+      queryKey: [...queryKeys.inventory.stockItems(), { search: search || '' }],
+      staleTime: 5000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const res = await apiClient.get<{ data: BackendStockItem[] }>('/inventory/items', { params: { search }, signal });
+        return res.data.data;
+      },
     });
-    if (!search) {
-      queryClient.setQueryData(queryKeys.inventory.stockItems(), res.data.data);
-    }
-    return res.data.data;
   },
 
   async createStockItem(data: {
@@ -117,7 +108,7 @@ export const inventoryApiService = {
     unitCost?: number;
   }) {
     const res = await apiClient.post<{ data: BackendStockItem }>('/inventory/items', data);
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.stockItems() });
+
     return res.data.data;
   },
 
@@ -126,13 +117,13 @@ export const inventoryApiService = {
     data: Partial<{ name: string; category: string; unit: string; location: string; reorderLevel: number; isActive: boolean }>,
   ) {
     const res = await apiClient.patch<{ data: BackendStockItem }>(`/inventory/items/${id}`, data);
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.stockItems() });
+
     return res.data.data;
   },
 
   async deleteStockItem(id: string) {
     const res = await apiClient.delete<{ data: any }>(`/inventory/items/${id}`);
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.stockItems() });
+
     return res.data.data;
   },
 
@@ -156,9 +147,7 @@ export const inventoryApiService = {
   }) {
     const res = await apiClient.post<{ data: any }>('/inventory/purchases', data);
     // Stock quantities change — invalidate stock items + supplier ledger
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.stockItems() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.suppliers() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+
     return res.data.data;
   },
 
@@ -172,8 +161,7 @@ export const inventoryApiService = {
     }>;
   }) {
     const res = await apiClient.post<{ data: any }>('/inventory/department-issues', data);
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.stockItems() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+
     return res.data.data;
   },
 
@@ -188,7 +176,7 @@ export const inventoryApiService = {
     }>;
   }) {
     const res = await apiClient.post<{ data: any }>('/inventory/department-returns', data);
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.stockItems() });
+
     return res.data.data;
   },
 
@@ -201,8 +189,7 @@ export const inventoryApiService = {
     lines: Array<{ stockItemId: string; quantity: number; rate: number }>;
   }) {
     const res = await apiClient.post<{ data: any }>('/inventory/supplier-returns', data);
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.stockItems() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.suppliers() });
+
     return res.data.data;
   },
 
@@ -218,7 +205,7 @@ export const inventoryApiService = {
     supplierId?: string;
   }) {
     const res = await apiClient.post<{ data: any }>('/inventory/adjustments', data);
-    queryClient.invalidateQueries({ queryKey: queryKeys.inventory.stockItems() });
+
     return res.data.data;
   },
 

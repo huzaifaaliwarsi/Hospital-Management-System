@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { dashboardOptions } from '../../services/dashboardService';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Users,
@@ -150,12 +152,11 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   const [isApplying, setIsApplying] = useState<boolean>(false);
   const [dateValidationError, setDateValidationError] = useState<string | null>(null);
 
-  // Live backend dashboard data
-  const [dashboardData, setDashboardData] = useState<ResolvedDashboardState | null>(() =>
-    dashboardService.getCachedDashboard(),
-  );
-  const [isLoading, setIsLoading] = useState<boolean>(!dashboardService.getCachedDashboard());
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [appliedRange, setAppliedRange] = useState({ from: fromDate, to: toDate });
+  const dashboardQuery = useQuery(dashboardOptions(selectedPreset, appliedRange.from, appliedRange.to));
+  const dashboardData = dashboardQuery.data;
+  const isLoading = dashboardQuery.isPending;
+  const loadError = dashboardQuery.error?.message || null;
 
   // Table pagination & search states
   const [txSearch, setTxSearch] = useState<string>('');
@@ -163,26 +164,11 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   const [txPage, setTxPage] = useState<number>(1);
   const [txPageSize, setTxPageSize] = useState<number>(10);
 
-  const loadDashboardData = useCallback(
-    async (preset: DateFilterPreset, from?: string, to?: string) => {
-      setIsLoading(true);
-      setLoadError(null);
-      try {
-        const data = await dashboardService.fetchSuperAdminDashboard(preset, from, to);
-        setDashboardData(data);
-      } catch (err: any) {
-        setLoadError(err.message || 'Failed to load live dashboard data from server.');
-      } finally {
-        setIsLoading(false);
-        setIsApplying(false);
-      }
-    },
-    [],
-  );
-
-  useEffect(() => {
-    loadDashboardData(selectedPreset, fromDate, toDate);
-  }, [selectedPreset, loadDashboardData]);
+  const loadDashboardData = async (preset: DateFilterPreset, from?: string, to?: string) => {
+    if (preset === selectedPreset && from === appliedRange.from && to === appliedRange.to) await dashboardQuery.refetch();
+    else { setSelectedPreset(preset); setAppliedRange({ from: from || fromDate, to: to || toDate }); }
+    setIsApplying(false);
+  };
 
   const currentDataset = dashboardData || EMPTY_DASHBOARD;
   const bedMetrics = currentDataset.bedMetrics;

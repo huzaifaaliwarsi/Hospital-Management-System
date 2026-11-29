@@ -1,3 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
+import { fetchAdmissionsOptions } from '../../services/admissionService';
+import { fetchWardHierarchyOptions } from '../../services/wardsRoomsBedsService';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bed,
@@ -53,43 +56,18 @@ export const AdmissionDashboard: React.FC = () => {
   const { navigate } = useRouter();
   const { currentUser } = useAuth();
 
-  const [admissions, setAdmissions] = useState<AdmissionRecord[]>([]);
-  const [hierarchy, setHierarchy] = useState<{ wards: Ward[]; rooms: Room[]; beds: WardBed[] }>({
-    wards: WardsRoomsBedsService.getWards(),
-    rooms: WardsRoomsBedsService.getRooms(),
-    beds: WardsRoomsBedsService.getBeds(),
-  });
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const admissionQuery = useQuery(fetchAdmissionsOptions());
+  const hierarchyQuery = useQuery({ ...fetchWardHierarchyOptions(), refetchInterval: 5000 });
+  const admissions = admissionQuery.data || [];
+  const hierarchy = hierarchyQuery.data || { wards: [], rooms: [], beds: [] };
+  const isLoading = admissionQuery.isPending || hierarchyQuery.isPending;
+  const loadError = admissionQuery.error?.message || hierarchyQuery.error?.message || null;
 
   // Modals
   const [checkInTarget, setCheckInTarget] = useState<AdmissionRecord | null>(null);
   const [detailAdmissionId, setDetailAdmissionId] = useState<string | null>(null);
 
-  const load = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      const [admissionsRes, hierarchyRes] = await Promise.all([
-        fetchAdmissions(),
-        fetchWardHierarchy().catch(() => ({
-          wards: WardsRoomsBedsService.getWards(),
-          rooms: WardsRoomsBedsService.getRooms(),
-          beds: WardsRoomsBedsService.getBeds(),
-        })),
-      ]);
-      setAdmissions(admissionsRes);
-      setHierarchy(hierarchyRes);
-    } catch (err: any) {
-      setLoadError(err?.message || 'Failed to load admission dashboard data.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
+  const load = async () => { await Promise.all([admissionQuery.refetch(), hierarchyQuery.refetch()]); };
 
   const { wards, rooms, beds } = hierarchy;
 

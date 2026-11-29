@@ -1,3 +1,4 @@
+import { getSessionScope } from '../sessionScope';
 import apiClient from './apiClient';
 import { toErrorMessage } from '../utils/apiErrors';
 import { formatDisplayDate } from '../utils/dateConstants';
@@ -216,7 +217,6 @@ export interface CheckInAppointmentPayload {
   notes?: string;
 }
 
-
 export const appointmentsApiService = {
   async getAppointments(filters?: ListAppointmentsFilters): Promise<AppointmentRecord[]> {
     try {
@@ -273,7 +273,7 @@ export const appointmentsApiService = {
   async cancelAppointment(id: string, reason: string): Promise<AppointmentRecord> {
     try {
       const res = await apiClient.post<{ data: Record<string, any> }>(`/appointments/${id}/cancel`, { reason });
-      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+
       return toAppointmentRecord(res.data.data);
     } catch (err) {
       throw new Error(toErrorMessage(err));
@@ -305,8 +305,7 @@ export const appointmentsApiService = {
         payload,
       );
       // Check-in creates an invoice → invalidate invoice list + dashboard
-      queryClient.invalidateQueries({ queryKey: queryKeys.invoices.all() });
-      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+
       return {
         appointment: toAppointmentRecord(res.data.data.appointment),
         invoiceId: res.data.data.invoice?.id || null,
@@ -391,26 +390,20 @@ export const frontdeskApiService = {
     },
   ) {
     const res = await apiClient.post<{ data: any }>(`/invoices/${invoiceId}/payments`, data);
-    queryClient.invalidateQueries({ queryKey: queryKeys.invoices.detail(invoiceId) });
-    queryClient.invalidateQueries({ queryKey: queryKeys.invoices.all() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+
     return res.data.data;
   },
 
   /** `GET /cash/balance-sheet` (§4.9). No params = the live unsettled shift (what settlement uses); pass a period for the historical Balance Sheet view. */
   async getCashBalance(period?: { preset: string; fromDate?: string; toDate?: string }) {
-    // Live balance (no period) is very short-lived — 15s staleTime prevents duplicates during same render
-    if (!period) {
-      const liveKey = queryKeys.cash.balance('current');
-      const cached = queryClient.getQueryData<any>(liveKey);
-      if (cached) return cached;
-      const res = await apiClient.get<{ data: any }>('/cash/balance-sheet');
-      queryClient.setQueryData(liveKey, res.data.data);
-      // Expire after 15s
-      setTimeout(() => queryClient.removeQueries({ queryKey: liveKey }), 15_000);
-      return res.data.data;
-    }
-    const res = await apiClient.get<{ data: any }>('/cash/balance-sheet', { params: period });
-    return res.data.data;
+    return queryClient.fetchQuery({
+      queryKey: [...queryKeys.cash.balance(getSessionScope().userId), period || {}],
+      // Settlement callers always receive an authoritative read; concurrent reads still deduplicate.
+      staleTime: 0,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const res = await apiClient.get<{ data: any }>('/cash/balance-sheet', { params: period, signal });
+        return res.data.data;
+      },
+    });
   },
 };

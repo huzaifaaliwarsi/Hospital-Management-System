@@ -293,6 +293,7 @@ export const MedicinesPage: React.FC<{ canEdit: boolean; onNavigate?: (page: str
           const matches =
             m.name.toLowerCase().includes(q) ||
             m.code.toLowerCase().includes(q) ||
+            (m.genericName && m.genericName.toLowerCase().includes(q)) ||
             (m.category && m.category.toLowerCase().includes(q)) ||
             m.unit.toLowerCase().includes(q);
           if (!matches) return false;
@@ -582,7 +583,7 @@ export const MedicinesPage: React.FC<{ canEdit: boolean; onNavigate?: (page: str
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleApplyFilter()}
-              placeholder="Search medicine name, item code, barcode…"
+              placeholder="Search medicine name, generic name, item code, barcode…"
               className="w-full h-8.5 pl-8.5 pr-3 text-xs bg-slate-50 hover:bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#0e7d5a] focus:border-[#0e7d5a] transition-colors"
             />
           </div>
@@ -716,7 +717,7 @@ export const MedicinesPage: React.FC<{ canEdit: boolean; onNavigate?: (page: str
                 setInResultSearch(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Search in results…"
+              placeholder="Search in results (name, generic, code)…"
               className="w-full h-7.5 pl-8 pr-2.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#0e7d5a]"
             />
           </div>
@@ -942,6 +943,11 @@ export const MedicinesPage: React.FC<{ canEdit: boolean; onNavigate?: (page: str
                           <span className="font-bold text-slate-900 text-xs group-hover:text-[#0e7d5a] transition-colors whitespace-nowrap">
                             {m.name}
                           </span>
+                          {m.genericName && (
+                            <span className="text-[11px] text-slate-500 italic font-normal whitespace-nowrap">
+                              ({m.genericName})
+                            </span>
+                          )}
                           {m.category && (
                             <span className="text-xs text-slate-500 font-normal whitespace-nowrap">
                               • {m.category}

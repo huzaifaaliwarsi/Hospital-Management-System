@@ -29,6 +29,7 @@ export async function runStep3Suite() {
   console.log('=== HMS STEP 3 REGRESSION TESTS — Dashboard & Operational Caching ===');
 
   const qc = createTestQueryClient();
+  try {
   qc.clear();
 
   // ── Test 13: Dashboard Query Key Isolation by Preset ──────────────────────
@@ -40,8 +41,8 @@ export async function runStep3Suite() {
   assert(keyToday !== keyCustom, 'today vs custom keys must differ');
   assert(keyWeek !== keyCustom, 'this_week vs custom keys must differ');
   const keyObj = queryKeys.dashboard.superAdmin('today');
-  assert(keyObj[0] === 'dashboard', 'dashboard key prefix [0] must be "dashboard"');
-  assert(keyObj[1] === 'super-admin', 'dashboard key prefix [1] must be "super-admin"');
+  assert(keyObj[4] === 'dashboard', 'dashboard key prefix [0] must be "dashboard"');
+  assert(keyObj[5] === 'super-admin', 'dashboard key prefix [1] must be "super-admin"');
   console.log('✔ Test 13 Passed: Dashboard preset key isolation verified.');
 
   // ── Test 14: Dashboard.all() Invalidation Covers All Role Dashboards ──────
@@ -113,11 +114,12 @@ export async function runStep3Suite() {
   console.log('✔ Test 18 Passed: Inventory stock items, suppliers & ledger cache + invalidation verified.');
 
   console.log('\n>>> ALL STEP 3 TESTS (13-18) PASSED CLEANLY (100%) <<<');
+  } finally { qc.clear(); }
 }
 
 if (process.argv[1]?.includes('hms-step3-caching.test')) {
   runStep3Suite().catch((err) => {
     console.error('\nFAILED STEP 3 TEST SUITE:', err);
-    process.exit(1);
+    process.exitCode = 1;
   });
 }

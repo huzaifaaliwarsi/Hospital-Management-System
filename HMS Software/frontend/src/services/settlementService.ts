@@ -1,3 +1,5 @@
+import { frontdeskApiService } from './frontdeskApiService';
+import { scopedKey } from '../sessionScope';
 import apiClient from './apiClient';
 import { toErrorMessage } from '../utils/apiErrors';
 import { formatDateTimeDDMMYYYY } from '../utils/formatters';
@@ -68,13 +70,15 @@ function toSettlementRecord(raw: Record<string, any>): SettlementRecord {
 
 export async function fetchEligibleReceivers(): Promise<EligibleReceiver[]> {
   try {
-    const cacheKey = ['cash', 'eligible-receivers'] as const;
-    const cached = queryClient.getQueryData<EligibleReceiver[]>(cacheKey);
-    if (cached) return cached;
+    const cacheKey = scopedKey(['cash', 'eligible-receivers'] as const);
+    return await queryClient.fetchQuery({
+      queryKey: cacheKey, staleTime: 15_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
 
-    const res = await apiClient.get<{ data: EligibleReceiver[] }>('/cash/eligible-receivers');
-    queryClient.setQueryData(cacheKey, res.data.data);
-    return res.data.data;
+    const res = await apiClient.get<{ data: EligibleReceiver[] }>('/cash/eligible-receivers', { signal });
+        return res.data.data;
+      },
+    });
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
@@ -97,10 +101,9 @@ export async function submitSettlement(values: {
   receiverUserId?: string;
 }): Promise<SettlementRecord> {
   try {
+    await frontdeskApiService.getCashBalance();
     const res = await apiClient.post<{ data: Record<string, any> }>('/cash/settlements', values);
-    queryClient.invalidateQueries({ queryKey: queryKeys.cash.settlements() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.reports.all() });
+
     return toSettlementRecord(res.data.data);
   } catch (err) {
     throw new Error(toErrorMessage(err));

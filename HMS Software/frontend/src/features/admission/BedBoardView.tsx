@@ -1,3 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
+import { fetchWardHierarchyOptions } from '../../services/wardsRoomsBedsService';
+import { fetchAdmissionsOptions } from '../../services/admissionService';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   LayoutGrid,
@@ -27,12 +30,14 @@ import { HospitalKpiHeader, KpiItem } from '../../components/common/HospitalKpiH
 export const BedBoardView: React.FC = () => {
   const { navigate } = useRouter();
 
-  const [wards, setWards] = useState<Ward[]>(() => WardsRoomsBedsService.getWards());
-  const [rooms, setRooms] = useState<Room[]>(() => WardsRoomsBedsService.getRooms());
-  const [beds, setBeds] = useState<Bed[]>(() => WardsRoomsBedsService.getBeds());
-  const [admissions, setAdmissions] = useState<AdmissionRecord[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const hierarchyQuery = useQuery({ ...fetchWardHierarchyOptions(), refetchInterval: 5000, refetchOnWindowFocus: true });
+  const admissionQuery = useQuery({ ...fetchAdmissionsOptions(), refetchInterval: 5000, refetchOnWindowFocus: true });
+  const wards = hierarchyQuery.data?.wards || [];
+  const rooms = hierarchyQuery.data?.rooms || [];
+  const beds = hierarchyQuery.data?.beds || [];
+  const admissions = admissionQuery.data || [];
+  const isLoading = hierarchyQuery.isPending || admissionQuery.isPending;
+  const isRefreshing = !isLoading && (hierarchyQuery.isFetching || admissionQuery.isFetching);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -44,30 +49,7 @@ export const BedBoardView: React.FC = () => {
   const [assignTargetBed, setAssignTargetBed] = useState<Bed | null>(null);
   const [checkInTargetAdmission, setCheckInTargetAdmission] = useState<AdmissionRecord | null>(null);
 
-  const loadData = async (isManualRefresh = false) => {
-    if (isManualRefresh) setIsRefreshing(true);
-    else setIsLoading(true);
-
-    try {
-      const [hierarchyRes, admissionsRes] = await Promise.all([
-        fetchWardHierarchy(),
-        fetchAdmissions(),
-      ]);
-      setWards(hierarchyRes.wards);
-      setRooms(hierarchyRes.rooms);
-      setBeds(hierarchyRes.beds);
-      setAdmissions(admissionsRes);
-    } catch (err) {
-      console.error('Failed to refresh bed board data:', err);
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
+  const loadData = async (_isManualRefresh = false) => { await Promise.all([hierarchyQuery.refetch(), admissionQuery.refetch()]); };
 
   // Map admissions by bedId for quick lookup
   const admissionByBedId = useMemo(() => {

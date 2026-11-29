@@ -1,3 +1,7 @@
+import { useQuery } from '@tanstack/react-query';
+import { fetchAdmissionDetailOptions } from '../../services/admissionService';
+import { fetchAdmissionLedgerOptions } from '../../services/admissionBillingService';
+import { scopedKey } from '../../sessionScope';
 import { ServiceSourcePicker } from '../../components/forms/ServiceSourcePicker';
 import { selectionFromSource } from '../../utils/serviceSelection';
 import { AdmissionLedgerButton } from './AdmissionLedgerButton';
@@ -103,10 +107,12 @@ interface AdmissionDetailModalProps {
 export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admissionId, initialTab = 'overview', onClose, onChanged }) => {
   const toast = useToast();
   const [tab, setTab] = useState<Tab>(initialTab);
-  const [detail, setDetail] = useState<AdmissionDetail | null>(null);
-  const [ledgerSummary, setLedgerSummary] = useState<AdmissionLedger['summary'] | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const detailQuery = useQuery({ ...fetchAdmissionDetailOptions(admissionId), refetchInterval: 5000, refetchOnWindowFocus: true });
+  const ledgerQuery = useQuery({ ...fetchAdmissionLedgerOptions(admissionId, true), refetchInterval: 5000, refetchOnWindowFocus: true });
+  const detail = detailQuery.data || null;
+  const ledgerSummary = ledgerQuery.data?.summary || null;
+  const isLoading = detailQuery.isPending || ledgerQuery.isPending;
+  const loadError = detailQuery.error?.message || ledgerQuery.error?.message || null;
   const [isSaving, setIsSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isServicesModalOpen, setIsServicesModalOpen] = useState(false);
@@ -139,56 +145,7 @@ export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admi
     return selectionFromSource(selectedDeptFilter).providerType === 'OUTSOURCED' || selectedDeptObj?.fulfillmentOwnership === 'Outsourced';
   }, [selectedDeptFilter, selectedDeptObj, allDepartments]);
 
-  const load = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      const [admission, ledger] = await Promise.all([fetchAdmissionDetail(admissionId), fetchAdmissionLedger(admissionId, true)]);
-      setDetail(admission);
-      setLedgerSummary(ledger.summary);
-    } catch (err: any) {
-      setLoadError(err?.message || 'Failed to load admission.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [admissionId]);
-
-  useEffect(() => {
-    let disposed = false;
-    let refreshing = false;
-    const syncPharmacy = async () => {
-      if (document.hidden || refreshing) return;
-      refreshing = true;
-      try {
-        queryClient.invalidateQueries({ queryKey: queryKeys.admissions.detail(admissionId) });
-        queryClient.invalidateQueries({ queryKey: ['admission-billing', admissionId] });
-        const [admission, ledger] = await Promise.all([fetchAdmissionDetail(admissionId), fetchAdmissionLedger(admissionId, true)]);
-        if (!disposed) {
-          setDetail(previous => previous ? { ...previous, pharmacyRequests: admission.pharmacyRequests } : previous);
-          setLedgerSummary(ledger.summary);
-        }
-      } catch {
-        // Retain the last successful view; the regular refresh surfaces errors.
-      } finally {
-        refreshing = false;
-      }
-    };
-    const timer = window.setInterval(syncPharmacy, 5000);
-    const handleVis = () => { if (document.visibilityState === 'visible') syncPharmacy(); };
-    window.addEventListener('focus', syncPharmacy);
-    document.addEventListener('visibilitychange', handleVis);
-    return () => {
-      disposed = true;
-      window.clearInterval(timer);
-      window.removeEventListener('focus', syncPharmacy);
-      document.removeEventListener('visibilitychange', handleVis);
-    };
-  }, [admissionId]);
+  const load = async () => { await Promise.all([detailQuery.refetch(), ledgerQuery.refetch()]); };
 
   const refresh = async (message: string) => {
     toast.success(message);

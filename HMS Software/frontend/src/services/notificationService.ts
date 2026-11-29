@@ -33,10 +33,10 @@ function formatRelativeTime(dateStr: string): string {
 }
 
 export const notificationService = {
-  async getNotifications(portal?: string): Promise<NotificationItem[]> {
+  async getNotifications(portal?: string, signal?: AbortSignal): Promise<NotificationItem[]> {
     try {
       const res = await apiClient.get<{ data: NotificationItem[] }>('/notifications', {
-        params: { portal: portal || undefined },
+        params: { portal: portal || undefined }, signal,
       });
       const items = res.data?.data || [];
       return items.map((item) => ({
@@ -45,7 +45,7 @@ export const notificationService = {
       }));
     } catch (err) {
       console.warn('Failed to load notifications from backend, using empty list:', err);
-      return [];
+      throw err;
     }
   },
 

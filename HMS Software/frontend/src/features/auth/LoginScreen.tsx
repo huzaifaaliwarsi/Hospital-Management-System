@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../../components/common/Modal';
 import { useToast } from '../../context/ToastContext';
-import { useHospitalProfile, fetchPublicHospitalProfile } from '../../services/hospitalProfileService';
+import { usePublicHospitalProfile, fetchPublicHospitalProfile } from '../../services/hospitalProfileService';
 import { HOSPITAL_INFO, SOFTWARE_PROVIDER, DEFAULT_MOCK_USER } from '../../constants';
 
 interface LoginScreenProps {
@@ -29,7 +29,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetSent, setResetSent] = useState(false);
-  const hospitalProfile = useHospitalProfile();
+  const hospitalProfile = usePublicHospitalProfile();
 
   React.useEffect(() => {
     fetchPublicHospitalProfile().catch(() => {});

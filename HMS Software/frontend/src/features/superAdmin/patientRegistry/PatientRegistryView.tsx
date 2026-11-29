@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { fetchPatientsOptions } from '../../../services/patientRegistryService';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Users,
@@ -66,7 +68,8 @@ export const PatientRegistryView: React.FC<PatientRegistryViewProps> = ({
 }) => {
   const toast = useToast();
   // Master patient records
-  const [patients, setPatients] = useState<Patient[]>([]);
+  const patientQuery = useQuery(fetchPatientsOptions());
+  const patients = patientQuery.data || [];
 
   // Time Filter State
   const [timeFilter, setTimeFilter] = useState<'ALL' | 'TODAY'>(initialDateFilter);
@@ -106,26 +109,9 @@ export const PatientRegistryView: React.FC<PatientRegistryViewProps> = ({
   const [dossierPatient, setDossierPatient] = useState<Patient | null>(null);
   const [isDossierModalOpen, setIsDossierModalOpen] = useState(false);
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  const loadPatients = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      const list = await fetchPatients();
-      setPatients(list);
-    } catch (err: any) {
-      setLoadError(err?.message || 'Failed to load patients from the server.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Load patient records on mount
-  useEffect(() => {
-    loadPatients();
-  }, []);
+  const isLoading = patientQuery.isPending;
+  const loadError = patientQuery.error?.message || null;
+  const loadPatients = async () => { await patientQuery.refetch(); };
 
   const showToast = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
     if (type === 'error') {
@@ -177,7 +163,7 @@ export const PatientRegistryView: React.FC<PatientRegistryViewProps> = ({
       const res = await updatePatient(patientToEdit.id, formData, currentUser);
       if (res.success && res.patient) {
         const updatedList = getAllPatients();
-        setPatients(updatedList);
+      await loadPatients();
         setIsRegisterModalOpen(false);
         setPatientToEdit(null);
         showToast(`Patient ${res.patient.fullName} (${res.patient.mrNumber}) updated successfully.`);
@@ -194,7 +180,7 @@ export const PatientRegistryView: React.FC<PatientRegistryViewProps> = ({
       const res = await createPatient(formData, currentUser);
       if (res.success && res.patient) {
         const updatedList = getAllPatients();
-        setPatients(updatedList);
+      await loadPatients();
         setIsRegisterModalOpen(false);
         showToast(
           `Registered ${res.patient.fullName} with permanent MR Number: ${res.patient.mrNumber}`
@@ -234,7 +220,7 @@ export const PatientRegistryView: React.FC<PatientRegistryViewProps> = ({
     const res = await updatePatientStatus(patientId, newStatus, currentUser);
     if (res.success && res.patient) {
       const updatedList = getAllPatients();
-      setPatients(updatedList);
+      await loadPatients();
       showToast(
         `Patient ${res.patient.fullName} (${res.patient.mrNumber}) status changed to ${newStatus}.`
       );
@@ -247,9 +233,9 @@ export const PatientRegistryView: React.FC<PatientRegistryViewProps> = ({
   };
 
   // Import completed
-  const handleImportComplete = (summary: ImportSummary) => {
+  const handleImportComplete = async (summary: ImportSummary) => {
     const updatedList = getAllPatients();
-    setPatients(updatedList);
+      await loadPatients();
     showToast(
       `Import complete: ${summary.patientsCreated} patient(s) registered with permanent MR numbers.`
     );

@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '../../queryClient';
 import React, { useState, useEffect } from 'react';
 import { Loader2, AlertCircle, Filter as FilterIcon, RotateCcw, Search, ArrowUp, ArrowDown, ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Select, TextInput } from '../forms/FormControls';
@@ -36,6 +38,7 @@ export interface GenericReportViewProps<T> {
   icon: React.ElementType;
   filenamePrefix: string;
   columns: ExportColumn<T>[];
+  queryScope?: Record<string, unknown>;
   fetchReport: (range: { preset: ReportDatePreset; fromDate?: string; toDate?: string }) => Promise<ReportResult<T>>;
   rowKey: (row: T, index: number) => string;
   /** Renders a table cell for on-screen display; defaults to the export column's `cell`. Lets a report add badges/links the plain export text can't carry. */
@@ -103,6 +106,7 @@ export function GenericReportView<T>({
   filenamePrefix,
   columns,
   fetchReport,
+  queryScope = {},
   rowKey,
   renderCell,
   emptyMessage = 'No records match these filters.',
@@ -122,24 +126,25 @@ export function GenericReportView<T>({
   const [preset, setPreset] = useState<ReportDatePreset>(defaultPreset);
   const [fromDate, setFromDate] = useState(todayISO);
   const [toDate, setToDate] = useState(todayISO);
-  const [result, setResult] = useState<ReportResult<T> | null>(null);
-  // Every report auto-loads its default view on open (see effect below), so
-  // start in the loading state to avoid a one-frame "no results yet" flash.
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  // Always closes over the CURRENT fetchReport/extraFilters state at click
-  // time — no stale-closure risk from a narrowly-scoped useCallback dep array.
+  const range = { preset, fromDate: preset === 'custom' ? fromDate : undefined, toDate: preset === 'custom' ? toDate : undefined };
+  const [applied, setApplied] = useState(() => ({ range, scope: queryScope, fetcher: fetchReport }));
+  const reportQuery = useQuery({
+    queryKey: queryKeys.reports.financial(`view:${filenamePrefix}`, { range: applied.range, filters: applied.scope }),
+    queryFn: async ({ signal }) => {
+      const data = await applied.fetcher(applied.range);
+      signal.throwIfAborted();
+      return data;
+    },
+    staleTime: noDateFilter ? 5000 : 15_000,
+    refetchInterval: noDateFilter ? 5000 : false,
+  });
+  const result = reportQuery.data || null;
+  const isLoading = reportQuery.isPending;
+  const loadError = reportQuery.error?.message || null;
   const applyFilter = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      setResult(await fetchReport({ preset, fromDate: preset === 'custom' ? fromDate : undefined, toDate: preset === 'custom' ? toDate : undefined }));
-    } catch (err: any) {
-      setLoadError(err?.message || 'Failed to load report.');
-    } finally {
-      setIsLoading(false);
-    }
+    if (JSON.stringify({ range, scope: queryScope }) === JSON.stringify({ range: applied.range, scope: applied.scope })) {
+      await reportQuery.refetch();
+    } else setApplied({ range, scope: queryScope, fetcher: fetchReport });
   };
 
   // Bumped by Reset so the effect below re-fetches with the just-cleared
@@ -153,7 +158,6 @@ export function GenericReportView<T>({
     setToDate(todayISO);
     onResetExtraFilters?.();
     setSearch('');
-    setLoadError(null);
     setReloadTick((n) => n + 1);
   };
 
@@ -161,7 +165,7 @@ export function GenericReportView<T>({
   // as soon as it opens — no click required. Filter/Reset are for changing
   // the criteria afterward, not for the first load.
   useEffect(() => {
-    applyFilter();
+    if (reloadTick) setApplied({ range, scope: queryScope, fetcher: fetchReport });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadTick]);
 

@@ -1,3 +1,4 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
 import { HospitalProfile, DEFAULT_HOSPITAL_PROFILE, INITIAL_WORKING_HOURS } from '../types/hospital';
 import { formatDisplayDate } from '../utils/dateConstants';
@@ -90,31 +91,24 @@ export function useHospitalProfile(): HospitalProfile {
   const { data } = useQuery({
     queryKey: queryKeys.hospitalProfile(),
     queryFn: ({ signal }) => fetchHospitalProfileFn(signal),
-    initialData: getHospitalProfile(),
     staleTime: 10 * 60 * 1000,
   });
   return data || cachedProfile;
 }
 
-export async function fetchPublicHospitalProfile(): Promise<HospitalProfile> {
-  try {
-    const res = await apiClient.get<{ data: Record<string, unknown> }>('/public/hospital-profile');
-    if (res.data?.data) {
-      cachedProfile = {
-        ...cachedProfile,
-        name: (res.data.data.name as string) || cachedProfile.name,
-        shortName: (res.data.data.shortName as string) || cachedProfile.shortName,
-        logo: (res.data.data.logo as string | null) ?? cachedProfile.logo,
-        primaryPhone: (res.data.data.primaryPhone as string) || cachedProfile.primaryPhone,
-        addressLine1: (res.data.data.address as string) || cachedProfile.addressLine1,
-      };
-      queryClient.setQueryData(queryKeys.hospitalProfile(), cachedProfile);
-      notifyProfileSubscribers(cachedProfile);
-    }
-  } catch {
-    // Keep cached
-  }
-  return cachedProfile;
+export const publicHospitalProfileOptions = () => ({
+  queryKey: queryKeys.publicHospitalProfile(),
+  staleTime: 10 * 60 * 1000,
+  queryFn: async ({ signal }: { signal: AbortSignal }): Promise<HospitalProfile> => {
+    const res = await apiClient.get<{ data: Record<string, unknown> }>('/public/hospital-profile', { signal });
+    return toHospitalProfile({ ...res.data.data, addressLine1: res.data.data.address });
+  },
+});
+export function fetchPublicHospitalProfile(): Promise<HospitalProfile> {
+  return queryClient.fetchQuery(publicHospitalProfileOptions());
+}
+export function usePublicHospitalProfile(): HospitalProfile {
+  return useQuery(publicHospitalProfileOptions()).data || DEFAULT_HOSPITAL_PROFILE;
 }
 
 export async function saveHospitalProfile(profile: HospitalProfile): Promise<HospitalProfile> {
@@ -186,3 +180,8 @@ export function getProfileFieldValue(val?: string | null): string {
   }
   return 'Not configured';
 }
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedProfile = DEFAULT_HOSPITAL_PROFILE;
+});

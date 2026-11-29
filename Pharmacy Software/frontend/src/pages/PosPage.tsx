@@ -212,6 +212,7 @@ export const PosPage: React.FC = () => {
   const [newMedForm, setNewMedForm] = useState({
     code: '',
     name: '',
+    genericName: '',
     category: '',
     baseUnitId: '',
     saleRate: '',
@@ -294,26 +295,111 @@ export const PosPage: React.FC = () => {
     return map;
   }, [cart]);
 
-  // Add product to cart or increment
+  // Debounced / deduplicated stock toaster helper (prevents duplicate React renders / rapid clicks)
+  const lastStockToastRef = useRef<{ id: string; time: number }>({ id: '', time: 0 });
+  const showStockWarning = (medicineId: string, message: string) => {
+    const now = Date.now();
+    if (lastStockToastRef.current.id === medicineId && now - lastStockToastRef.current.time < 1200) {
+      return;
+    }
+    lastStockToastRef.current = { id: medicineId, time: now };
+    toast.error(message);
+  };
+
+  // Add product to cart or increment with available stock validation
   const handleProductClick = (m: MedicineRow) => {
-    if (m.isOutOfStock) {
-      toast.error(`"${m.name}" is currently out of stock.`);
+    const availableBaseStock = Number(m.currentStock) || 0;
+    if (m.isOutOfStock || availableBaseStock <= 0) {
+      showStockWarning(m.id, `"${m.name}" is currently out of stock.`);
       return;
     }
 
-    setCart((prev) => {
-      const existing = prev.find((l) => l.medicine.id === m.id);
-      if (existing) {
-        return prev.map((l) =>
-          l.medicine.id === m.id ? { ...l, quantity: l.quantity + 1 } : l
+    const existing = cart.find((l) => l.medicine.id === m.id);
+    if (existing) {
+      const conv = conversionFor(m, existing.saleUnitId);
+      const nextQty = existing.quantity + 1;
+      const reqBaseQty = nextQty * conv;
+      const maxSaleQty = Math.max(0, Math.floor(availableBaseStock / Math.max(1, conv)));
+
+      if (reqBaseQty > availableBaseStock) {
+        showStockWarning(
+          m.id,
+          `Cannot add more than available stock (${availableBaseStock} ${m.unit || 'units'}) for "${m.name}". Maximum available is ${maxSaleQty}.`
         );
+        return;
       }
-      return [...prev, { medicine: m, saleUnitId: m.baseUnitId || '', quantity: 1, discountAmount: 0 }];
-    });
+
+      setCart((prev) =>
+        prev.map((l) => (l.medicine.id === m.id ? { ...l, quantity: nextQty } : l))
+      );
+      return;
+    }
+
+    // First time adding this item
+    const saleUnitId = m.baseUnitId || '';
+    const conv = conversionFor(m, saleUnitId);
+    const reqBaseQty = 1 * conv;
+    const maxSaleQty = Math.max(0, Math.floor(availableBaseStock / Math.max(1, conv)));
+
+    if (reqBaseQty > availableBaseStock) {
+      showStockWarning(
+        m.id,
+        `Cannot add "${m.name}". Only ${availableBaseStock} ${m.unit || 'units'} available in stock.`
+      );
+      return;
+    }
+
+    setCart((prev) => [
+      ...prev,
+      { medicine: m, saleUnitId, quantity: 1, discountAmount: 0 },
+    ]);
   };
 
   const updateLine = (medicineId: string, patch: Partial<CartLine>) => {
-    setCart((prev) => prev.map((l) => (l.medicine.id === medicineId ? { ...l, ...patch } : l)));
+    const currentLine = cart.find((l) => l.medicine.id === medicineId);
+    if (!currentLine) return;
+
+    let patchToApply = { ...patch };
+
+    // When quantity is being changed
+    if (patch.quantity !== undefined) {
+      // Allow temporary 0 so user can clear the input while typing
+      if ((patch.quantity as any) === 0) {
+        setCart((prev) => prev.map((l) => (l.medicine.id === medicineId ? { ...l, ...patch } : l)));
+        return;
+      }
+
+      const saleUnitId = patch.saleUnitId !== undefined ? patch.saleUnitId : currentLine.saleUnitId;
+      const conv = conversionFor(currentLine.medicine, saleUnitId);
+      const availableBaseStock = Number(currentLine.medicine.currentStock) || 0;
+      const maxSaleQty = Math.max(0, Math.floor(availableBaseStock / Math.max(1, conv)));
+      const reqBaseQty = patch.quantity * conv;
+
+      if (reqBaseQty > availableBaseStock) {
+        showStockWarning(
+          medicineId,
+          `Cannot add more than available stock (${availableBaseStock} ${currentLine.medicine.unit || 'units'}) for "${currentLine.medicine.name}". Maximum available is ${maxSaleQty}.`
+        );
+        patchToApply.quantity = maxSaleQty > 0 ? maxSaleQty : 1;
+      }
+    } else if (patch.saleUnitId !== undefined) {
+      const conv = conversionFor(currentLine.medicine, patch.saleUnitId);
+      const availableBaseStock = Number(currentLine.medicine.currentStock) || 0;
+      const maxSaleQty = Math.max(0, Math.floor(availableBaseStock / Math.max(1, conv)));
+      const reqBaseQty = currentLine.quantity * conv;
+
+      if (reqBaseQty > availableBaseStock) {
+        showStockWarning(
+          medicineId,
+          `Selected packaging exceeds available stock (${availableBaseStock} ${currentLine.medicine.unit || 'units'}) for "${currentLine.medicine.name}". Adjusted to max: ${maxSaleQty}.`
+        );
+        patchToApply.quantity = maxSaleQty > 0 ? maxSaleQty : 1;
+      }
+    }
+
+    setCart((prev) =>
+      prev.map((l) => (l.medicine.id === medicineId ? { ...l, ...patchToApply } : l))
+    );
   };
 
   const removeLine = (medicineId: string) =>
@@ -410,6 +496,19 @@ export const PosPage: React.FC = () => {
       return;
     }
     if (submitting) return;
+
+    // Validate available stock limits across all cart lines
+    for (const l of cart) {
+      const conv = conversionFor(l.medicine, l.saleUnitId);
+      const availableBaseStock = Number(l.medicine.currentStock) || 0;
+      if (l.quantity * conv > availableBaseStock) {
+        toast.error(
+          `Cannot complete sale: "${l.medicine.name}" quantity (${l.quantity}) exceeds available stock (${availableBaseStock} ${l.medicine.unit || 'units'}).`
+        );
+        return;
+      }
+    }
+
     const validPayments = payments.filter((p) => Number(p.amount) > 0);
     setSubmitting(true);
     try {
@@ -489,6 +588,7 @@ export const PosPage: React.FC = () => {
       const created = await pharmacyApi.createMedicine({
         code: newMedForm.code.trim(),
         name: newMedForm.name.trim(),
+        genericName: newMedForm.genericName.trim() || undefined,
         category: newMedForm.category.trim() || undefined,
         baseUnitId,
         baseIsPurchaseUnit: true,
@@ -504,6 +604,7 @@ export const PosPage: React.FC = () => {
       setNewMedForm({
         code: '',
         name: '',
+        genericName: '',
         category: '',
         baseUnitId: unitCatalog[0]?.id || '',
         saleRate: '',
@@ -551,6 +652,7 @@ export const PosPage: React.FC = () => {
               setNewMedForm({
                 code: `MED-${Math.floor(100 + Math.random() * 900)}`,
                 name: '',
+                genericName: '',
                 category: selectedCategory !== 'ALL' ? selectedCategory : '',
                 baseUnitId: unitCatalog[0]?.id || '',
                 saleRate: '',
@@ -606,7 +708,11 @@ export const PosPage: React.FC = () => {
                     e.preventDefault();
                     const q = search.trim().toLowerCase();
                     const exact = filteredMedicines.find(
-                      (m) => m.barcode?.toLowerCase() === q || m.code.toLowerCase() === q
+                      (m) =>
+                        m.barcode?.toLowerCase() === q ||
+                        m.code.toLowerCase() === q ||
+                        m.name.toLowerCase() === q ||
+                        (m.genericName && m.genericName.toLowerCase() === q)
                     );
                     const target = exact || (filteredMedicines.length === 1 ? filteredMedicines[0] : null);
                     if (target) {
@@ -750,6 +856,11 @@ export const PosPage: React.FC = () => {
                         <div className="font-bold text-xs text-slate-900 group-hover:text-[#0e7d5a] line-clamp-2 leading-tight pr-6 min-h-[30px]">
                           {m.name}
                         </div>
+                        {m.genericName && (
+                          <div className="text-[10px] text-slate-500 italic line-clamp-1 -mt-0.5">
+                            {m.genericName}
+                          </div>
+                        )}
                         <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
                           <span className="font-mono font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
                             {m.code}
@@ -872,6 +983,11 @@ export const PosPage: React.FC = () => {
                               </span>
                             )}
                           </div>
+                          {line.medicine.genericName && (
+                            <div className="text-[10px] text-slate-400 italic truncate -mt-0.5">
+                              {line.medicine.genericName}
+                            </div>
+                          )}
                           {allocationInfo.allocations.length > 1 ? (
                             <div className="mt-1 space-y-0.5">
                               <span className="text-[9.5px] font-bold text-amber-800 bg-amber-50 border border-amber-200/80 px-1.5 py-0.2 rounded inline-block">
@@ -1034,6 +1150,7 @@ export const PosPage: React.FC = () => {
                             <input
                               type="number"
                               min={1}
+                              max={Math.max(1, Math.floor((Number(line.medicine.currentStock) || 0) / Math.max(1, conversionFor(line.medicine, line.saleUnitId))))}
                               value={line.quantity || ''}
                               onChange={(e) => {
                                 const raw = e.target.value;
@@ -1363,6 +1480,19 @@ export const PosPage: React.FC = () => {
                   onChange={(e) => setNewMedForm({ ...newMedForm, name: e.target.value })}
                   placeholder="e.g. Amoxicillin 500mg Capsule"
                   className="w-full h-8 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1.5 focus:ring-[#0e7d5a]/25 focus:border-[#0e7d5a] text-slate-900 font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Generic / Formula Name (Salt)
+                </label>
+                <input
+                  type="text"
+                  value={newMedForm.genericName}
+                  onChange={(e) => setNewMedForm({ ...newMedForm, genericName: e.target.value })}
+                  placeholder="e.g. Amoxicillin Trihydrate, Paracetamol"
+                  className="w-full h-8 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1.5 focus:ring-[#0e7d5a]/25 focus:border-[#0e7d5a] text-slate-900"
                 />
               </div>
 

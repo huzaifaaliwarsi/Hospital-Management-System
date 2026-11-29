@@ -1,3 +1,4 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
 import { HospitalFloor } from '../types/department';
 import { useQuery } from '@tanstack/react-query';
@@ -31,7 +32,7 @@ async function fetchFloorsFn(signal?: AbortSignal): Promise<HospitalFloor[]> {
     return cachedFloors;
   } catch (err) {
     console.error('Failed to fetch hospital floors:', err);
-    return cachedFloors;
+    throw err;
   }
 }
 
@@ -98,7 +99,11 @@ export function useFloorsQuery() {
   return useQuery({
     queryKey: queryKeys.floors(),
     queryFn: ({ signal }) => fetchFloorsFn(signal),
-    initialData: FloorService.getCachedFloors(),
     staleTime: 15 * 60 * 1000,
   });
 }
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedFloors = [];
+});

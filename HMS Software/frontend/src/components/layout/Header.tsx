@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '../../queryClient';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Menu,
@@ -91,14 +93,15 @@ export const Header: React.FC<HeaderProps> = ({
     return () => clearInterval(timer);
   }, []);
 
-  const loadNotifications = useCallback(async () => {
-    if (typeof document !== 'undefined' && document.hidden) return;
-    if (isFetchingNotificationsRef.current) return;
-    isFetchingNotificationsRef.current = true;
-    try {
-      const data = await notificationService.getNotifications(activePortal);
-      setNotifications(data);
-
+  const notificationQuery = useQuery({
+    queryKey: queryKeys.notifications.list(activePortal, user?.id),
+    queryFn: ({ signal }) => notificationService.getNotifications(activePortal, signal),
+    staleTime: 5000, refetchInterval: 5000, refetchOnWindowFocus: true,
+  });
+  useEffect(() => {
+    const data = notificationQuery.data;
+    if (!data) return;
+    setNotifications(data);
       if (initialLoadRef.current) {
         data.forEach((n) => seenNotificationIdsRef.current.add(n.id));
         initialLoadRef.current = false;
@@ -150,35 +153,7 @@ export const Header: React.FC<HeaderProps> = ({
           }
         }
       }
-    } catch (err) {
-      console.warn('Error fetching notifications:', err);
-    } finally {
-      isFetchingNotificationsRef.current = false;
-    }
-  }, [activePortal, toast]);
-
-  useEffect(() => {
-    loadNotifications();
-    const interval = setInterval(() => {
-      if (typeof document !== 'undefined' && !document.hidden) {
-        loadNotifications();
-      }
-    }, 5000);
-
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        loadNotifications();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-    window.addEventListener('focus', handleVisibility);
-
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      window.removeEventListener('focus', handleVisibility);
-    };
-  }, [loadNotifications]);
+  }, [notificationQuery.data, toast]);
 
   const activePortalConfig = PORTAL_CONFIGS[activePortal] || PORTAL_CONFIGS['super-admin'];
   const unreadCount = notifications.filter((n) => !n.read).length;

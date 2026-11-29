@@ -1,3 +1,4 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
 import {
   Patient,
@@ -184,25 +185,24 @@ function toPatientFromSelfPay(raw: Record<string, any>): Patient {
 
 let cachedPatients: Patient[] = [];
 
-export async function fetchPatients(): Promise<Patient[]> {
-  // Serve from TanStack Query cache when fresh (avoids duplicate fetch on tab switch)
-  const cached = queryClient.getQueryData<Patient[]>(queryKeys.patients.all());
-  if (cached && cached.length > 0) {
-    cachedPatients = cached;
-    return cached;
-  }
-
+export const fetchPatientsOptions = () => ({
+    queryKey: queryKeys.patients.all(), staleTime: 15_000,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
   const [panelRes, selfPayRes] = await Promise.all([
-    apiClient.get<{ data: Record<string, any>[] }>('/patients/panel', { params: { pageSize: 200 } }),
-    apiClient.get<{ data: Record<string, any>[] }>('/patients/encounters'),
+    apiClient.get<{ data: Record<string, any>[] }>('/patients/panel', { params: { pageSize: 200 }, signal }),
+    apiClient.get<{ data: Record<string, any>[] }>('/patients/encounters', { signal }),
   ]);
 
   const panelPatients = panelRes.data.data.map(toPatientFromPanel);
   const selfPayPatients = selfPayRes.data.data.map((raw) => toPatientFromSelfPay(raw));
 
   cachedPatients = [...panelPatients, ...selfPayPatients];
-  queryClient.setQueryData(queryKeys.patients.all(), cachedPatients);
   return cachedPatients;
+    },
+  });
+
+export async function fetchPatients(): Promise<Patient[]> {
+  return await queryClient.fetchQuery(fetchPatientsOptions());
 }
 
 export async function primePatientRegistryCache(): Promise<void> {
@@ -331,8 +331,8 @@ export async function searchPatientsUnified(
   if (mode === 'SELF_PAY') return searchSelfPayPatients(trimmed, signal);
 
   const [panelResults, selfPayResults] = await Promise.all([
-    searchPanelPatients(trimmed, panelId, signal).catch(() => []),
-    searchSelfPayPatients(trimmed, signal).catch(() => []),
+    searchPanelPatients(trimmed, panelId, signal).catch(error => { if (signal?.aborted) throw error; return []; }),
+    searchSelfPayPatients(trimmed, signal).catch(error => { if (signal?.aborted) throw error; return []; }),
   ]);
 
   const seen = new Set<string>();
@@ -965,3 +965,8 @@ export async function commitBatchPatients(validResults: ImportPatientRowResult[]
 
   return { rowsProcessed: validResults.length, patientsCreated, duplicatesSkipped, rowsFailed, errorRows };
 }
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedPatients = [];
+});

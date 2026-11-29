@@ -1,12 +1,13 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
 import { useQuery } from '@tanstack/react-query';
 import { queryClient, queryKeys } from '../queryClient';
 import { formatDisplayDate } from '../utils/dateConstants';
 
 /**
- * Live Outsourced Providers service — backed by `/api/v1/setup/outsourced-providers`
- * (HMS_V7.2_NEW_REQUIREMENTS.md §2.1). Same in-memory-cache pattern as the
- * other Setup services — never localStorage.
+ * Live Outsourced Providers service â€” backed by `/api/v1/setup/outsourced-providers`
+ * (HMS_V7.2_NEW_REQUIREMENTS.md Â§2.1). Same in-memory-cache pattern as the
+ * other Setup services â€” never localStorage.
  */
 
 export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'CHEQUE' | 'ONLINE';
@@ -125,24 +126,22 @@ function toBackendPayload(values: OutsourcedProviderFormValues): Record<string, 
 
 let cachedProviders: OutsourcedProvider[] = [];
 
-export async function fetchOutsourcedProviders(): Promise<OutsourcedProvider[]> {
-  return queryClient.fetchQuery({
+export const fetchOutsourcedProvidersOptions = () => ({
     queryKey: queryKeys.outsourcedProviders.all(),
-    queryFn: async () => {
-      const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/outsourced-providers');
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/outsourced-providers', { signal });
       cachedProviders = res.data.data.map(toProvider);
       return cachedProviders;
     },
     staleTime: 15 * 60 * 1000,
   });
+
+export async function fetchOutsourcedProviders(): Promise<OutsourcedProvider[]> {
+  return queryClient.fetchQuery(fetchOutsourcedProvidersOptions());
 }
 
 export function useOutsourcedProvidersQuery() {
-  return useQuery({
-    queryKey: queryKeys.outsourcedProviders.all(),
-    queryFn: fetchOutsourcedProviders,
-    staleTime: 15 * 60 * 1000,
-  });
+  return useQuery(fetchOutsourcedProvidersOptions());
 }
 
 export async function primeOutsourcedProvidersCache(): Promise<void> {
@@ -197,3 +196,8 @@ export const OutsourcedProviderService = {
     await queryClient.invalidateQueries({ queryKey: queryKeys.outsourcedProviders.all() });
   },
 };
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedProviders = [];
+});

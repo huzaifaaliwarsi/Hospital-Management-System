@@ -205,13 +205,11 @@ export async function approveAllCommissionAccruals(staffId?: string): Promise<{ 
 
 export async function payCommissionAccrual(id: string, body: { amount: number; method: string; reference?: string; requestKey: string }): Promise<CommissionAccrual> {
   const res = await apiClient.post<{ data: Record<string, any> }>(`/commission/accruals/${id}/pay`, body);
-  queryClient.invalidateQueries({ queryKey: queryKeys.reports.all() });
-  queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+
   return toAccrual(res.data.data);
 }
 
 export async function payDoctorCommissionTotal(body: { staffId: string; accrualIds: string[]; amount: number; method: string; reference?: string; requestKey: string }): Promise<void> {
   await apiClient.post('/commission/pay-total', body);
-  queryClient.invalidateQueries({ queryKey: queryKeys.reports.all() });
-  queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+
 }

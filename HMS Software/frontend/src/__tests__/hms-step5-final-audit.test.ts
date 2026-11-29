@@ -29,6 +29,7 @@ export async function runStep5FinalAuditSuite() {
   console.log('=== HMS STEP 5 FINAL PERFORMANCE AUDIT & REGRESSION TEST SUITE ===');
 
   const qc = createTestQueryClient();
+  try {
   qc.clear();
 
   // ── Test 25: QueryClient Options & Mutation Zero-Retry Security ───────────
@@ -143,11 +144,12 @@ export async function runStep5FinalAuditSuite() {
   console.log(`✔ Test 30 Passed: Warm revisit latency averaged ${avgDuration.toFixed(4)}ms over ${iterations} iterations (< 1ms).`);
 
   console.log('\n>>> ALL STEP 5 FINAL AUDIT TESTS (25-30) PASSED CLEANLY (100%) <<<');
+  } finally { qc.clear(); }
 }
 
 if (process.argv[1]?.includes('hms-step5-final-audit.test')) {
   runStep5FinalAuditSuite().catch((err) => {
     console.error('\nFAILED STEP 5 TEST SUITE:', err);
-    process.exit(1);
+    process.exitCode = 1;
   });
 }

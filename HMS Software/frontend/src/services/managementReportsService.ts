@@ -26,12 +26,14 @@ async function get<T>(path: string, query: Record<string, unknown>): Promise<T> 
     // Cache management reports for 60s — they are expensive aggregations and
     // filter parameters are included in the key, so different filters stay isolated.
     const cacheKey = queryKeys.reports.financial(path, query);
-    const cached = queryClient.getQueryData<T>(cacheKey);
-    if (cached) return cached;
+    return await queryClient.fetchQuery({
+      queryKey: cacheKey, staleTime: 15_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
 
-    const res = await apiClient.get<{ data: T }>(`/reports/management/${path}`, { params: query });
-    queryClient.setQueryData(cacheKey, res.data.data);
-    return res.data.data;
+    const res = await apiClient.get<{ data: T }>(`/reports/management/${path}`, { params: query, signal });
+        return res.data.data;
+      },
+    });
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }

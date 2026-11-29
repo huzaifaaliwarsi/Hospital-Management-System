@@ -495,31 +495,39 @@ function toAdmissionDetail(raw: Record<string, any>): AdmissionDetail {
   };
 }
 
+export const fetchAdmissionsOptions = (params?: { status?: AdmissionStatus; search?: string }) => ({
+      queryKey: queryKeys.admissions.list(params || {}), staleTime: 15_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+
+    const res = await apiClient.get<{ data: Record<string, any>[] }>('/admissions', { params, signal });
+    const records = res.data.data.map(toAdmissionRecord);
+        return records;
+      },
+    });
+
 export async function fetchAdmissions(params?: { status?: AdmissionStatus; search?: string }): Promise<AdmissionRecord[]> {
   try {
-    const cacheKey = queryKeys.admissions.list(params || {});
-    const cached = queryClient.getQueryData<AdmissionRecord[]>(cacheKey);
-    if (cached) return cached;
 
-    const res = await apiClient.get<{ data: Record<string, any>[] }>('/admissions', { params });
-    const records = res.data.data.map(toAdmissionRecord);
-    queryClient.setQueryData(cacheKey, records);
-    return records;
+    return await queryClient.fetchQuery(fetchAdmissionsOptions(params));
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
 }
 
+export const fetchAdmissionDetailOptions = (id: string) => ({
+      queryKey: queryKeys.admissions.detail(id), staleTime: 15_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+
+    const res = await apiClient.get<{ data: Record<string, any> }>(`/admissions/${id}`, { signal });
+    const detail = toAdmissionDetail(res.data.data);
+        return detail;
+      },
+    });
+
 export async function fetchAdmissionDetail(id: string): Promise<AdmissionDetail> {
   try {
-    const cacheKey = queryKeys.admissions.detail(id);
-    const cached = queryClient.getQueryData<AdmissionDetail>(cacheKey);
-    if (cached) return cached;
 
-    const res = await apiClient.get<{ data: Record<string, any> }>(`/admissions/${id}`);
-    const detail = toAdmissionDetail(res.data.data);
-    queryClient.setQueryData(cacheKey, detail);
-    return detail;
+    return await queryClient.fetchQuery(fetchAdmissionDetailOptions(id));
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
@@ -561,9 +569,7 @@ export async function createAdmission(
     );
     const { admission, advanceReceipt, invoice } = res.data.data;
     // Invalidate all admission-related caches after creating
-    queryClient.invalidateQueries({ queryKey: queryKeys.admissions.all() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.wards.hierarchy() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+
     return {
       admission: toAdmissionRecord(admission),
       advanceReceipt: advanceReceipt
@@ -616,10 +622,7 @@ export async function checkInAdmission(id: string, values: { bedId: string; note
   try {
     const res = await apiClient.post<{ data: Record<string, any> }>(`/admissions/${id}/check-in`, values);
     // Invalidate detail + list + wards (bed occupancy changes)
-    queryClient.invalidateQueries({ queryKey: queryKeys.admissions.detail(id) });
-    queryClient.invalidateQueries({ queryKey: queryKeys.admissions.all() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.wards.hierarchy() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+
     return toAdmissionRecord(res.data.data);
   } catch (err) {
     throw new Error(toErrorMessage(err));
@@ -629,8 +632,7 @@ export async function checkInAdmission(id: string, values: { bedId: string; note
 export async function transferAdmissionBed(id: string, values: { targetBedId: string; reason: string }): Promise<void> {
   try {
     await apiClient.post(`/admissions/${id}/bed-transfer`, values);
-    queryClient.invalidateQueries({ queryKey: queryKeys.admissions.detail(id) });
-    queryClient.invalidateQueries({ queryKey: queryKeys.wards.hierarchy() });
+
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
@@ -738,8 +740,7 @@ export async function listPendingHighCostAuthorizations(): Promise<any[]> {
 export async function grantAdmissionClearance(id: string, values: { clearanceType: ClearanceType; notes?: string }): Promise<any> {
   try {
     const res = await apiClient.post<{ data: any }>(`/admissions/${id}/clearances`, values);
-    queryClient.invalidateQueries({ queryKey: queryKeys.admissions.detail(id) });
-    queryClient.invalidateQueries({ queryKey: queryKeys.admissions.all() });
+
     return res.data?.data;
   } catch (err) {
     throw new Error(toErrorMessage(err));
@@ -749,10 +750,7 @@ export async function grantAdmissionClearance(id: string, values: { clearanceTyp
 export async function dischargeAdmission(id: string): Promise<{ message: string }> {
   try {
     const res = await apiClient.post<{ data: { message: string } }>(`/admissions/${id}/discharge`, {});
-    queryClient.invalidateQueries({ queryKey: queryKeys.admissions.detail(id) });
-    queryClient.invalidateQueries({ queryKey: queryKeys.admissions.all() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.wards.hierarchy() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+
     return res.data.data;
   } catch (err) {
     throw new Error(toErrorMessage(err));
@@ -798,10 +796,7 @@ export async function clinicalDischarge(
 ): Promise<AdmissionRecord> {
   try {
     const res = await apiClient.post<{ data: { admission: Record<string, any> } }>(`/admissions/${id}/clinical-discharge`, values);
-    queryClient.invalidateQueries({ queryKey: queryKeys.admissions.detail(id) });
-    queryClient.invalidateQueries({ queryKey: queryKeys.admissions.all() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.wards.hierarchy() });
-    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+
     return toAdmissionRecord(res.data.data.admission);
   } catch (err) {
     throw new Error(toErrorMessage(err));

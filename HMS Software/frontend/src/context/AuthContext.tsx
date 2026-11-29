@@ -1,3 +1,4 @@
+import { changeSession, endSession } from '../sessionScope';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, PortalKey, StaffAccount, UserSession, AccountabilityAuditTrace } from '../types';
 import { StaffPortalKey } from '../types/staffUser';
@@ -44,6 +45,7 @@ const STORAGE_KEY_PORTAL = 'css_hospital_active_portal';
 const STORAGE_KEY_SESSION = 'css_hospital_active_session';
 
 function clearStoredAuth() {
+  endSession();
   try {
     localStorage.removeItem(STORAGE_KEY_USER);
     localStorage.removeItem(STORAGE_KEY_SESSION);
@@ -198,7 +200,11 @@ function validateAndNormalizeRestoredSession(): {
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Validate and normalize saved session on initial mount
-  const initialAuth = React.useMemo(() => validateAndNormalizeRestoredSession(), []);
+  const initialAuth = React.useMemo(() => {
+    const restored = validateAndNormalizeRestoredSession();
+    if (restored) changeSession(restored.user.id, restored.portal);
+    return restored;
+  }, []);
 
   const [currentUser, setCurrentUser] = useState<User | null>(initialAuth?.user || null);
   const [session, setSession] = useState<UserSession | null>(initialAuth?.session || null);
@@ -235,6 +241,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       primeOutsourcedProvidersCache();
       primePatientRegistryCache();
     }
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== STORAGE_KEY_SESSION || !currentUser) return;
+      try {
+        const saved = event.newValue ? JSON.parse(event.newValue) : null;
+        if (!saved || (saved.userId || saved.user?.id) !== currentUser.id) logout();
+      } catch { logout(); }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, [currentUser?.id]);
 
   const hasPortalAccess = (portalKey: PortalKey): boolean => {
@@ -308,6 +326,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         token: backendAuth.accessToken,
       };
 
+      changeSession(authenticatedUser.id, targetPortal);
       setCurrentUser(authenticatedUser);
       setSession(userSession);
       setActivePortal(targetPortal);
@@ -329,6 +348,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    endSession();
     setCurrentUser(null);
     setSession(null);
     try {
@@ -373,6 +393,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!currentUser.allowedPortals.includes(targetPortal)) {
       return false;
     }
+    changeSession(currentUser.id, targetPortal);
     setActivePortal(targetPortal);
     if (session) {
       setSession({

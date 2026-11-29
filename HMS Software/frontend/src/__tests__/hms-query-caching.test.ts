@@ -35,6 +35,7 @@ export async function runHmsRegressionSuite() {
   console.log('=== HMS QUERY CACHING & DEDUPLICATION REGRESSION TEST SUITE ===');
 
   const qc = createTestQueryClient();
+  try {
   qc.clear();
 
   // Test 1: QueryClient Default Configuration Integrity
@@ -287,11 +288,12 @@ export async function runHmsRegressionSuite() {
   console.log('✓ Test 12 Passed: Complete reference data invalidation verified.');
 
   console.log('\n>>> ALL 12 HMS REGRESSION TESTS PASSED CLEANLY (100%) <<<');
+  } finally { qc.clear(); }
 }
 
 if (process.argv[1]?.includes('hms-query-caching.test')) {
   runHmsRegressionSuite().catch((err) => {
     console.error('\nFAILED TEST SUITE:', err);
-    process.exit(1);
+    process.exitCode = 1;
   });
 }

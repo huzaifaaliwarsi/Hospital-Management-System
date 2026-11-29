@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { fetchAdmissionsOptions } from '../../services/admissionService';
 import { AdmissionLedgerButton } from './AdmissionLedgerButton';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Clock, Search, RotateCcw, LogIn, Eye, RefreshCw, Calendar, CheckCircle2 } from 'lucide-react';
@@ -34,31 +36,15 @@ export const PlannedAdmissionsView: React.FC<PlannedAdmissionsViewProps> = ({
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
 
-  const [admissions, setAdmissions] = useState<AdmissionRecord[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const plannedQuery = useQuery(fetchAdmissionsOptions({ status: 'PLANNED' }));
+  const confirmedQuery = useQuery(fetchAdmissionsOptions({ status: 'CONFIRMED' }));
+  const admissions = [...(plannedQuery.data || []), ...(confirmedQuery.data || [])];
+  const isLoading = plannedQuery.isPending || confirmedQuery.isPending;
+  const loadError = plannedQuery.error?.message || confirmedQuery.error?.message || null;
   const [checkInTarget, setCheckInTarget] = useState<AdmissionRecord | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
 
-  const load = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      const [planned, confirmed] = await Promise.all([
-        fetchAdmissions({ status: 'PLANNED' }),
-        fetchAdmissions({ status: 'CONFIRMED' }),
-      ]);
-      setAdmissions([...planned, ...confirmed]);
-    } catch (err: any) {
-      setLoadError(err?.message || 'Failed to load planned admissions.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
+  const load = async () => { await Promise.all([plannedQuery.refetch(), confirmedQuery.refetch()]); };
 
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
