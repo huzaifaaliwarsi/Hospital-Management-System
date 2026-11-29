@@ -35490,6 +35490,10 @@ async function currentStock(medicineId) {
   const entries = await prisma.stockLedgerEntry.findMany({ where: { medicineId }, select: { quantityDelta: true } });
   return entries.reduce((s, e) => s.plus(e.quantityDelta), new import_library2.Decimal(0));
 }
+var posCatalogCache = null;
+function invalidatePosCatalogCache() {
+  posCatalogCache = null;
+}
 var pharmacyService = {
   allocateFefoBatches,
   syncEffectiveSaleRate,
@@ -35892,7 +35896,7 @@ var pharmacyService = {
         packagingLevels: { include: { unit: true }, orderBy: { level: "asc" } }
       },
       orderBy,
-      ...isPaginated ? { skip, take: limit } : {}
+      ...isPaginated ? { skip, take: limit } : { take: query.limit ? Math.min(500, query.limit) : 250 }
     });
     if (medicines.length === 0) {
       if (isPaginated) {
@@ -36038,6 +36042,11 @@ var pharmacyService = {
   },
   // ── POS Fast Lightweight Catalog (pharmacy-performance-batch-2) ──────────
   async getPosCatalog(query, transaction) {
+    const hasSearch = Boolean(query?.search?.trim());
+    const hasCategory = Boolean(query?.category && query.category !== "ALL" || query?.categoryId && query.categoryId !== "ALL");
+    if (!hasSearch && !hasCategory && !transaction && posCatalogCache && Date.now() - posCatalogCache.timestamp < 6e4) {
+      return posCatalogCache.data;
+    }
     const db = transaction ?? prisma;
     const where = {
       isActive: true
@@ -36142,7 +36151,7 @@ var pharmacyService = {
       });
       activeBatchesMap.set(b.medicine_id, list);
     });
-    return medicines.map((m) => {
+    const catalogResult = medicines.map((m) => {
       const stock = stockMap.get(m.id) || new import_library2.Decimal(0);
       const isLow = stock.lessThanOrEqualTo(m.reorderLevel);
       const isOut = stock.lessThanOrEqualTo(0);
@@ -36180,6 +36189,10 @@ var pharmacyService = {
         hasNearExpiryBatch: false
       };
     });
+    if (!hasSearch && !hasCategory && !transaction) {
+      posCatalogCache = { data: catalogResult, timestamp: Date.now() };
+    }
+    return catalogResult;
   },
   async getMedicinesStock(medicineIds, tx) {
     if (medicineIds.length === 0) return [];
@@ -36329,6 +36342,7 @@ var pharmacyService = {
         }
       });
       await syncEffectiveSaleRate(body.medicineId, tx);
+      invalidatePosCatalogCache();
       return adjustment;
     });
   },
@@ -36442,7 +36456,9 @@ var pharmacyService = {
         updatedStock
       };
     };
-    return transaction ? execute(transaction) : prisma.$transaction(execute);
+    const res = await (transaction ? execute(transaction) : prisma.$transaction(execute));
+    invalidatePosCatalogCache();
+    return res;
   },
   async addPayment(invoiceId, body, actorId, transaction) {
     const execute = async (tx) => {
@@ -36501,7 +36517,9 @@ var pharmacyService = {
       });
       return updated;
     };
-    return transaction ? execute(transaction) : prisma.$transaction(execute);
+    const res = await (transaction ? execute(transaction) : prisma.$transaction(execute));
+    invalidatePosCatalogCache();
+    return res;
   },
   async listInvoiceTransactionsSql(query, client, sellerId) {
     const channelFilter = query.channel && query.channel !== "ALL" ? query.channel : void 0;
@@ -37093,7 +37111,9 @@ var pharmacyService = {
         newPaidTotal
       };
     };
-    return transaction ? execute(transaction) : prisma.$transaction(execute);
+    const res = await (transaction ? execute(transaction) : prisma.$transaction(execute));
+    invalidatePosCatalogCache();
+    return res;
   },
   async getInvoiceById(id, tx, user) {
     const client = tx || prisma;
