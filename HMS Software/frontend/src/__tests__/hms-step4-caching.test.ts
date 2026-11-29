@@ -25,7 +25,7 @@ function assert(condition: boolean, msg: string) {
   if (!condition) throw new Error(`ASSERTION FAILED: ${msg}`);
 }
 
-async function runStep4Suite() {
+export async function runStep4Suite() {
   console.log('=== HMS STEP 4 REGRESSION TESTS — Billing, Finance, Reports & Polling ===');
 
   const qc = createTestQueryClient();
@@ -161,7 +161,9 @@ async function runStep4Suite() {
   console.log('\n>>> ALL STEP 4 TESTS (19-24) PASSED CLEANLY (100%) <<<');
 }
 
-runStep4Suite().catch((err) => {
-  console.error('\nFAILED STEP 4 TEST SUITE:', err);
-  process.exit(1);
-});
+if (process.argv[1]?.includes('hms-step4-caching.test')) {
+  runStep4Suite().catch((err) => {
+    console.error('\nFAILED STEP 4 TEST SUITE:', err);
+    process.exit(1);
+  });
+}

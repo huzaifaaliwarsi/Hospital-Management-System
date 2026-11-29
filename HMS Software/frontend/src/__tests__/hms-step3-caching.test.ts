@@ -25,7 +25,7 @@ function assert(condition: boolean, msg: string) {
   if (!condition) throw new Error(`ASSERTION FAILED: ${msg}`);
 }
 
-async function runStep3Suite() {
+export async function runStep3Suite() {
   console.log('=== HMS STEP 3 REGRESSION TESTS — Dashboard & Operational Caching ===');
 
   const qc = createTestQueryClient();
@@ -115,7 +115,9 @@ async function runStep3Suite() {
   console.log('\n>>> ALL STEP 3 TESTS (13-18) PASSED CLEANLY (100%) <<<');
 }
 
-runStep3Suite().catch((err) => {
-  console.error('\nFAILED STEP 3 TEST SUITE:', err);
-  process.exit(1);
-});
+if (process.argv[1]?.includes('hms-step3-caching.test')) {
+  runStep3Suite().catch((err) => {
+    console.error('\nFAILED STEP 3 TEST SUITE:', err);
+    process.exit(1);
+  });
+}

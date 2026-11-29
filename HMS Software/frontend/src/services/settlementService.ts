@@ -1,6 +1,7 @@
 import apiClient from './apiClient';
 import { toErrorMessage } from '../utils/apiErrors';
 import { formatDateTimeDDMMYYYY } from '../utils/formatters';
+import { queryClient, queryKeys } from '../queryClient';
 
 /**
  * My Account Settlement — backed by `/api/v1/cash/settlements*`
@@ -67,7 +68,12 @@ function toSettlementRecord(raw: Record<string, any>): SettlementRecord {
 
 export async function fetchEligibleReceivers(): Promise<EligibleReceiver[]> {
   try {
+    const cacheKey = ['cash', 'eligible-receivers'] as const;
+    const cached = queryClient.getQueryData<EligibleReceiver[]>(cacheKey);
+    if (cached) return cached;
+
     const res = await apiClient.get<{ data: EligibleReceiver[] }>('/cash/eligible-receivers');
+    queryClient.setQueryData(cacheKey, res.data.data);
     return res.data.data;
   } catch (err) {
     throw new Error(toErrorMessage(err));
@@ -92,6 +98,9 @@ export async function submitSettlement(values: {
 }): Promise<SettlementRecord> {
   try {
     const res = await apiClient.post<{ data: Record<string, any> }>('/cash/settlements', values);
+    queryClient.invalidateQueries({ queryKey: queryKeys.cash.settlements() });
+    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+    queryClient.invalidateQueries({ queryKey: queryKeys.reports.all() });
     return toSettlementRecord(res.data.data);
   } catch (err) {
     throw new Error(toErrorMessage(err));

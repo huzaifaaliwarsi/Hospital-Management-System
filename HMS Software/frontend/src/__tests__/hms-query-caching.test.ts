@@ -31,7 +31,7 @@ function assert(condition: boolean, msg: string) {
   }
 }
 
-async function runHmsRegressionSuite() {
+export async function runHmsRegressionSuite() {
   console.log('=== HMS QUERY CACHING & DEDUPLICATION REGRESSION TEST SUITE ===');
 
   const qc = createTestQueryClient();
@@ -289,7 +289,9 @@ async function runHmsRegressionSuite() {
   console.log('\n>>> ALL 12 HMS REGRESSION TESTS PASSED CLEANLY (100%) <<<');
 }
 
-runHmsRegressionSuite().catch((err) => {
-  console.error('\nFAILED TEST SUITE:', err);
-  process.exit(1);
-});
+if (process.argv[1]?.includes('hms-query-caching.test')) {
+  runHmsRegressionSuite().catch((err) => {
+    console.error('\nFAILED TEST SUITE:', err);
+    process.exit(1);
+  });
+}
