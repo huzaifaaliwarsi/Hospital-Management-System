@@ -61,6 +61,7 @@ copySync(path.join(pharmBackDir, 'api'), path.join(pharmStage, 'api'));
 copySync(path.join(pharmBackDir, 'prisma'), path.join(pharmStage, 'prisma'));
 copySync(path.join(pharmBackDir, 'package.json'), path.join(pharmStage, 'package.json'));
 copySync(path.join(pharmBackDir, 'package-lock.json'), path.join(pharmStage, 'package-lock.json'));
+copySync(path.join(pharmBackDir, 'app.js'), path.join(pharmStage, 'app.js'));
 
 run(`powershell -NoProfile -Command "Compress-Archive -Path '${pharmStage}\\*' -DestinationPath '${pharmBackZip}' -Force"`);
 fs.rmSync(pharmStage, { recursive: true, force: true });
