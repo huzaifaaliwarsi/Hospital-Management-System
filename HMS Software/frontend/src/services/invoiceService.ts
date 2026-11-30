@@ -156,44 +156,53 @@ function resolveMrNumber(raw: Record<string, any>): string {
 }
 
 function toInvoiceSummary(raw: Record<string, any>): InvoiceSummary {
-  const isPanel = !!raw.panelPatientId;
+  const isPanel = Boolean(raw.panelPatientId || raw.corporatePanelId || Number(raw.panelReceivable ?? 0) > 0);
   const patient = raw.panelPatient || raw.selfPayEncounter || raw.admissionRecord?.panelPatient || raw.admissionRecord?.selfPayEncounter;
   const patientPhone = patient?.phone || raw.patientPhone || raw.phone || '';
   const patientCnic = patient?.cnicOrPassport || raw.patientCnic || raw.cnicOrPassport || '';
   const receipts: any[] = Array.isArray(raw.paymentReceipts) ? raw.paymentReceipts : [];
   const reversedReceipts = receipts.filter((r) => r.isReversed || Number(r.amount) < 0);
-  const paidTotal = Number(raw.paidTotal ?? 0);
-  const patientShare = Number(isPanel ? raw.patientShare ?? 0 : raw.total ?? 0);
-  const panelReceivable = Number(raw.panelReceivable ?? 0);
+  const positiveReceipts = receipts.filter((r) => !r.isReversed && Number(r.amount) > 0);
 
   const totalRefunded = reversedReceipts.reduce((sum, r) => sum + Math.abs(Number(r.amount ?? 0)), 0);
-  const totalCollected = receipts.filter((r) => !r.isReversed && Number(r.amount) > 0).reduce((sum, r) => sum + Number(r.amount ?? 0), 0);
-  const isFullyRefunded = raw.status === 'REFUNDED' || raw.isRefunded || (totalRefunded > 0 && (totalRefunded >= totalCollected || totalRefunded >= Number(raw.total ?? 0)));
+  const totalPositiveCollected = positiveReceipts.reduce((sum, r) => sum + Number(r.amount ?? 0), 0);
+  const netCollected = receipts.length > 0
+    ? totalPositiveCollected - totalRefunded
+    : Number(raw.paidTotal ?? 0);
+  const paidTotal = Number(raw.paidTotal ?? netCollected);
+
+  const total = Number(raw.total ?? 0);
+  const panelReceivable = Number(raw.panelReceivable ?? 0);
+  const rawPatientShare = raw.patientShare !== undefined && raw.patientShare !== null
+    ? Number(raw.patientShare)
+    : total - panelReceivable;
+  const patientShare = rawPatientShare;
+
+  const patientResponsibility = isPanel
+    ? Math.max(0, Math.min(rawPatientShare, total - panelReceivable))
+    : total;
+
+  const isVoid = raw.status === 'VOID';
+  const isFullyRefunded =
+    raw.status === 'REFUNDED' ||
+    raw.isRefunded ||
+    (totalRefunded > 0 && totalRefunded >= totalPositiveCollected && netCollected <= 0);
 
   let balanceDue: number;
-  if (isFullyRefunded || raw.status === 'VOID') {
-    balanceDue = 0;
-  } else if (raw.balanceDue !== undefined && raw.balanceDue !== null) {
-    balanceDue = Number(raw.balanceDue);
-  } else if (totalRefunded > 0) {
-    const effectiveTotal = Math.max(0, (Number(raw.total ?? 0)) - totalRefunded);
-    const effectivePaid = Math.max(0, paidTotal);
-    balanceDue = Math.max(0, effectiveTotal - effectivePaid);
-  } else {
-    balanceDue = Math.max(0, patientShare - paidTotal);
-  }
-
   let status: InvoiceStatus;
-  if (isFullyRefunded) {
-    status = 'REFUNDED';
-  } else if (raw.status === 'VOID') {
-    status = 'VOID';
-  } else if (balanceDue === 0) {
-    status = 'PAID';
-  } else if (paidTotal > 0) {
-    status = 'PARTIALLY_PAID';
+
+  if (isVoid || isFullyRefunded) {
+    balanceDue = 0;
+    status = isFullyRefunded || totalRefunded > 0 ? 'REFUNDED' : 'VOID';
   } else {
-    status = 'UNPAID';
+    balanceDue = Math.max(0, patientResponsibility - netCollected);
+    if (balanceDue === 0) {
+      status = 'PAID';
+    } else if (netCollected > 0) {
+      status = 'PARTIALLY_PAID';
+    } else {
+      status = 'UNPAID';
+    }
   }
 
   return {

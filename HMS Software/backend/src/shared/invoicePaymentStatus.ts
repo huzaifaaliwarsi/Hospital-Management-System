@@ -5,8 +5,9 @@ export function invoicePaymentStatus(total: Decimal, paidTotal: Decimal) {
     : paidTotal.greaterThan(0) ? 'PARTIALLY_PAID' as const : 'UNPAID' as const;
 }
 
-interface PayerSplit {
+export interface PayerSplit {
   panelPatientId?: string | null;
+  corporatePanelId?: string | null;
   total: Decimal;
   patientShare: Decimal;
   panelReceivable: Decimal;
@@ -16,12 +17,16 @@ interface PayerSplit {
  * What the PATIENT owes on an invoice. `paidTotal` only ever holds patient
  * cash — a company's share is realized separately through panel remittances —
  * so for a correctly split panel invoice the patient's responsibility is the
- * patient share, not the full total. Self-pay (and any legacy panel invoice
- * whose split doesn't reconcile to its total) falls back to the full total.
+ * patient share, not the full total. Self-pay falls back to the full total.
+ * Company/panel receivables are NEVER added to patient responsibility.
  */
 export function patientResponsibility(inv: PayerSplit): Decimal {
-  if (inv.panelPatientId && inv.patientShare.plus(inv.panelReceivable).equals(inv.total)) {
-    return inv.patientShare;
+  const isPanel = Boolean(inv.panelPatientId || inv.corporatePanelId || inv.panelReceivable?.greaterThan(0));
+  if (isPanel) {
+    if (inv.patientShare && inv.panelReceivable && inv.patientShare.plus(inv.panelReceivable).equals(inv.total)) {
+      return inv.patientShare;
+    }
+    return Decimal.max(new Decimal(0), inv.total.minus(inv.panelReceivable ?? 0));
   }
   return inv.total;
 }
@@ -39,75 +44,95 @@ export function patientBalanceDue(inv: PayerSplit, paidTotal: Decimal): Decimal 
 }
 
 /**
- * Resolves the true financial status and balance due of an invoice,
- * taking into account any full or partial refunds / reversals.
+ * Resolves the true financial status, patient due, and panel due of an invoice,
+ * taking into account self-pay, panel patient share, payment refunds, and historical full refunds.
+ *
+ * Rules:
+ * 1) Payment refunds return collected cash, increasing patient balance due for active services.
+ * 2) Service cancellations / VOID zero out balance due.
+ * 3) Historical full refunds (where 100% of collections were refunded) are treated as REFUNDED with 0 due.
+ * 4) Panel / corporate receivables are strictly isolated and never included in patient outstanding.
  */
 export function resolveInvoiceFinancialStatus(
-  inv: PayerSplit & { status?: string },
-  paidTotal: Decimal,
+  inv: PayerSplit & { status?: string | null },
+  paidTotal: Decimal | number,
   paymentReceipts?: Array<{ amount: unknown; isReversed?: boolean }>
 ) {
+  const total = new Decimal(inv.total || 0);
+  const panelReceivable = new Decimal(inv.panelReceivable || 0);
+  const resp = patientResponsibility({
+    total,
+    patientShare: new Decimal(inv.patientShare || 0),
+    panelReceivable,
+    panelPatientId: inv.panelPatientId,
+    corporatePanelId: inv.corporatePanelId,
+  });
+
   const receipts = paymentReceipts || [];
-  const refundReceipts = receipts.filter((r) => r.isReversed || Number(r.amount) < 0);
-  const positiveReceipts = receipts.filter((r) => !r.isReversed && Number(r.amount) > 0);
+  let totalPositiveCollected = new Decimal(0);
+  let totalRefunded = new Decimal(0);
 
-  const totalRefunded = refundReceipts.reduce(
-    (sum, r) => sum.plus(new Decimal(r.amount as any).abs()),
-    new Decimal(0)
-  );
-  const totalCollected = positiveReceipts.reduce(
-    (sum, r) => sum.plus(new Decimal(r.amount as any)),
-    new Decimal(0)
-  );
+  if (receipts.length > 0) {
+    for (const r of receipts) {
+      const amt = new Decimal(r.amount as any);
+      if (r.isReversed || amt.lt(0)) {
+        totalRefunded = totalRefunded.plus(amt.abs());
+      } else {
+        totalPositiveCollected = totalPositiveCollected.plus(amt);
+      }
+    }
+  } else if (paidTotal !== undefined && paidTotal !== null) {
+    totalPositiveCollected = Decimal.max(new Decimal(0), new Decimal(paidTotal));
+  }
 
+  const netCollected = receipts.length > 0
+    ? totalPositiveCollected.minus(totalRefunded)
+    : new Decimal(paidTotal || 0);
+
+  const isVoid = inv.status === 'VOID';
   const isFullyRefunded =
-    (totalRefunded.gt(0) && (totalRefunded.gte(totalCollected) || totalRefunded.gte(inv.total))) ||
-    (inv.status === 'VOID' && totalRefunded.gt(0));
+    totalRefunded.gt(0) &&
+    totalRefunded.gte(totalPositiveCollected) &&
+    netCollected.lte(0);
 
-  if (isFullyRefunded) {
+  if (isVoid || isFullyRefunded) {
     return {
-      status: 'REFUNDED' as const,
+      status: (isFullyRefunded || totalRefunded.gt(0) ? 'REFUNDED' : 'VOID') as const,
       balanceDue: new Decimal(0),
-      isRefunded: true,
+      patientDue: new Decimal(0),
+      panelDue: isVoid ? new Decimal(0) : panelReceivable,
+      patientResponsibility: resp,
+      isRefunded: isFullyRefunded || (totalRefunded.gt(0) && isVoid),
+      isVoid,
       totalRefunded,
+      totalPositiveCollected,
+      netCollected,
     };
   }
 
-  if (inv.status === 'VOID') {
-    return {
-      status: 'VOID' as const,
-      balanceDue: new Decimal(0),
-      isRefunded: false,
-      totalRefunded,
-    };
-  }
+  // Active invoice: patient due is patientResponsibility minus netCollected
+  const patientDue = Decimal.max(new Decimal(0), resp.minus(netCollected));
+  const panelDue = Decimal.max(new Decimal(0), panelReceivable);
 
-  if (totalRefunded.gt(0)) {
-    const effectiveTotal = Decimal.max(0, inv.total.minus(totalRefunded));
-    const effectivePaid = Decimal.max(0, paidTotal);
-    const balanceDue = Decimal.max(0, effectiveTotal.minus(effectivePaid));
-    const status = patientPaymentStatus(
-      {
-        ...inv,
-        total: effectiveTotal,
-        patientShare: Decimal.min(inv.patientShare, effectiveTotal),
-      },
-      effectivePaid
-    );
-    return {
-      status,
-      balanceDue,
-      isRefunded: false,
-      totalRefunded,
-    };
+  let status: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' = 'UNPAID';
+  if (patientDue.isZero()) {
+    status = 'PAID';
+  } else if (netCollected.gt(0)) {
+    status = 'PARTIALLY_PAID';
+  } else {
+    status = 'UNPAID';
   }
 
   return {
-    status: patientPaymentStatus(inv, paidTotal),
-    balanceDue: patientBalanceDue(inv, paidTotal),
+    status,
+    balanceDue: patientDue,
+    patientDue,
+    panelDue,
+    patientResponsibility: resp,
     isRefunded: false,
-    totalRefunded: new Decimal(0),
+    isVoid: false,
+    totalRefunded,
+    totalPositiveCollected,
+    netCollected,
   };
 }
-
-

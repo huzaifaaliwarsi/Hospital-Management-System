@@ -886,8 +886,8 @@ export const invoicesService = {
       });
 
       const newPaidTotal = invoice.paidTotal.minus(refundAmount);
-      const isFullyRefunded = newPaidTotal.lte(0);
-      const newStatus = isFullyRefunded ? 'VOID' : patientPaymentStatus(invoice, newPaidTotal);
+      // Payment refund decreases cash collected; it does not automatically cancel charges/VOID invoice.
+      const newStatus = invoice.status === 'VOID' ? 'VOID' : patientPaymentStatus(invoice, newPaidTotal);
 
       const updatedInvoice = await tx.hospitalInvoice.update({
         where: { id: invoice.id },
@@ -1274,7 +1274,7 @@ export const invoicesService = {
 
     if (query.hasRefund === 'true') {
       transactionRows = transactionRows.filter(
-        (row) => row.transactionType === 'Original Invoice'
+        (row) => row.transactionType === 'Refund / Reversal' || Number(row.transactionReceipt?.amount) < 0
       );
     }
 

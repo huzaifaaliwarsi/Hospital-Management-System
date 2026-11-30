@@ -10,17 +10,27 @@ export function invoiceTransactions<T extends Invoice>(invoices: T[]) {
     // on the invoice's hospital calendar day belongs in the original row.
     const first = receipts.find(r => Number(r.amount) > 0);
     const initial = first && hospitalDay(first.collectedAt) === hospitalDay(invoice.createdAt) ? first : undefined;
-    const row = (receipt?: Receipt, original = false) => ({
-      ...invoice,
-      transactionId: original ? `invoice:${invoice.id}` : `receipt:${receipt!.id}`,
-      transactionType: original ? 'Original Invoice' : Number(receipt!.amount) < 0 ? 'Refund / Reversal' : receipt!.isReversed ? 'Reversed Receipt' : 'Remaining Collection',
-      transactionAt: original ? invoice.createdAt : receipt!.collectedAt,
-      billingAmount: original ? Number(invoice.total) : 0,
-      grossAmount: original ? Number(invoice.subtotal) : 0,
-      discountAmount: original ? Number(invoice.discountTotal) : 0,
-      collectedAmount: original && receipt ? Number(receipt.amount) : receipt && (!receipt.isReversed || Number(receipt.amount) < 0) ? Number(receipt.amount) : 0,
-      transactionReceipt: receipt ?? null,
-    });
+    const row = (receipt?: Receipt, original = false) => {
+      const isRefund = receipt && Number(receipt.amount) < 0;
+      return {
+        ...invoice,
+        transactionId: original ? `invoice:${invoice.id}` : `receipt:${receipt!.id}`,
+        transactionType: original ? 'Original Invoice' : isRefund ? 'Refund / Reversal' : receipt!.isReversed ? 'Reversed Receipt' : 'Remaining Collection',
+        transactionAt: original ? invoice.createdAt : receipt!.collectedAt,
+        billingAmount: (original || isRefund) ? Number(invoice.total) : 0,
+        grossAmount: (original || isRefund) ? Number(invoice.subtotal) : 0,
+        discountAmount: (original || isRefund) ? Number(invoice.discountTotal) : 0,
+        collectedAmount: isRefund
+          ? Math.abs(Number(receipt!.amount))
+          : original && receipt
+          ? Number(receipt.amount)
+          : receipt && !receipt.isReversed
+          ? Number(receipt.amount)
+          : 0,
+        refundedAmount: isRefund ? Math.abs(Number(receipt!.amount)) : 0,
+        transactionReceipt: receipt ?? null,
+      };
+    };
     return [row(initial, true), ...receipts.filter(r => r.id !== initial?.id).map(r => row(r))];
   }).sort((a, b) => b.transactionAt.getTime() - a.transactionAt.getTime() || a.transactionId.localeCompare(b.transactionId));
 }

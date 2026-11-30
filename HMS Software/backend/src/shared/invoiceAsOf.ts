@@ -12,11 +12,14 @@ export const remittancesThrough = (end: Date) => ({
   select: { allocatedAmount: true },
 });
 export function invoiceAsOf<T extends {
-  total: Decimal; panelReceivable?: Decimal; status: string;
-  paymentReceipts: { amount: Decimal }[];
+  total: Decimal; patientShare?: Decimal; panelReceivable?: Decimal;
+  panelPatientId?: string | null; corporatePanelId?: string | null;
+  status: string;
+  paymentReceipts: { amount: Decimal; isReversed?: boolean }[];
   panelRemittanceAllocations?: { allocatedAmount: Decimal }[];
 }>(invoice: T) {
   const paidTotal = invoice.paymentReceipts.reduce((sum, receipt) => sum.plus(receipt.amount), new Decimal(0));
-  const status = invoice.status === 'VOID' ? 'VOID' : invoicePaymentStatus(invoice.total.minus(invoice.panelReceivable ?? 0), paidTotal);
-  return { ...invoice, paidTotal, status, balance: invoiceBalance({ ...invoice, paidTotal }) };
+  const bal = invoiceBalance({ ...invoice, paidTotal, status: invoice.status, paymentReceipts: invoice.paymentReceipts });
+  const status = bal.status ?? (invoice.status === 'VOID' ? 'VOID' : invoicePaymentStatus(invoice.total.minus(invoice.panelReceivable ?? 0), paidTotal));
+  return { ...invoice, paidTotal, status, balance: bal };
 }

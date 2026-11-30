@@ -1,5 +1,5 @@
 import { invoiceAsOf, receiptsThrough, remittancesThrough } from '@/shared/invoiceAsOf';
-import { allocateInvoiceAmount, collectionInvoiceSelect } from '@/shared/departmentCollections';
+import { allocateInvoiceAmount, collectionInvoiceSelect, invoiceBalance } from '@/shared/departmentCollections';
 import { Decimal } from '@prisma/client/runtime/library';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/db/client';
@@ -609,6 +609,17 @@ export const frontdeskReportsService = {
         performedBy: p.collectedBy.displayName || p.collectedBy.username,
       });
     }
+    if (invoice.status === 'VOID') {
+      entries.push({
+        occurredAt: invoice.updatedAt ?? new Date(),
+        reference: invoice.invoiceNumber,
+        type: 'VOID_ADJUSTMENT',
+        description: 'Service Cancellation / Void Credit Adjustment',
+        debit: new Decimal(0),
+        credit: invoice.total,
+        performedBy: 'System / Void',
+      });
+    }
     entries.sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
 
     let running = new Decimal(0);
@@ -628,14 +639,26 @@ export const frontdeskReportsService = {
   async getPanelPayerReport(query: PanelPayerReportQuery) {
     const { start, end, label } = resolveDateRange(query);
     const rows = await prisma.hospitalInvoice.findMany({
-      where: { createdAt: { gte: start, lte: end }, ...(query.corporatePanelId ? { corporatePanelId: query.corporatePanelId } : {}) },
-      include: { corporatePanel: { select: { organizationName: true } } },
+      where: {
+        createdAt: { gte: start, lte: end },
+        status: { not: 'VOID' },
+        ...(query.corporatePanelId ? { corporatePanelId: query.corporatePanelId } : {}),
+      },
+      include: {
+        corporatePanel: { select: { organizationName: true } },
+        paymentReceipts: { select: { amount: true, isReversed: true } },
+        panelRemittanceAllocations: { select: { allocatedAmount: true } },
+      },
       take: 2000,
     });
 
     type Bucket = { payer: string; invoiceCount: number; gross: Decimal; discount: Decimal; net: Decimal; paid: Decimal; outstanding: Decimal };
     const byPayer = new Map<string, Bucket>();
     for (const r of rows) {
+      const bal = invoiceBalance(r);
+      if (bal.isVoid || bal.isRefunded) {
+        continue;
+      }
       const payer = r.corporatePanel?.organizationName || 'Self-Pay';
       let bucket = byPayer.get(payer);
       if (!bucket) {
@@ -646,8 +669,8 @@ export const frontdeskReportsService = {
       bucket.gross = bucket.gross.plus(r.subtotal);
       bucket.discount = bucket.discount.plus(r.discountTotal);
       bucket.net = bucket.net.plus(r.total);
-      bucket.paid = bucket.paid.plus(r.paidTotal);
-      bucket.outstanding = bucket.outstanding.plus(r.total.minus(r.paidTotal));
+      bucket.paid = bucket.paid.plus(bal.collected);
+      bucket.outstanding = bucket.outstanding.plus(bal.due);
     }
 
     return { period: { label, start: start.toISOString(), end: end.toISOString() }, rows: Array.from(byPayer.values()).sort((a, b) => b.net.comparedTo(a.net)) };

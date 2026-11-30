@@ -118,7 +118,7 @@ export const managementReportsService = {
           id: true,
           createdAt: true,
           status: true,
-          paymentReceipts: { where: { ...signedReceiptWhere, collectedAt: { lte: end } }, select: { amount: true } },
+          paymentReceipts: { where: { ...signedReceiptWhere, collectedAt: { lte: end } }, select: { amount: true, isReversed: true } },
           subtotal: true,
           discountTotal: true,
           total: true,
@@ -464,7 +464,7 @@ export const managementReportsService = {
       },
       include: {
         ...patientSelect,
-        paymentReceipts: { where: { ...signedReceiptWhere, collectedAt: { lte: end } }, select: { amount: true } },
+        paymentReceipts: { where: { ...signedReceiptWhere, collectedAt: { lte: end } }, select: { amount: true, isReversed: true } },
         panelRemittanceAllocations: { where: { panelRemittance: { receivedAt: { lte: end } } }, select: { allocatedAmount: true } },
         department: { select: { id: true, name: true } },
         lines: collectionInvoiceSelect.lines,

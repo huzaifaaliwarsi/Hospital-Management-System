@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import { financialDepartmentSelect, hospitalServiceDepartment, type FinancialDepartment } from './hospitalRevenueRecognition';
+import { resolveInvoiceFinancialStatus } from './invoicePaymentStatus';
 
 const department = { select: financialDepartmentSelect } as const;
 export const collectionInvoiceSelect = {
@@ -103,13 +104,38 @@ export function allocateInvoiceAmount(amount: Decimal, invoice: Invoice, basis: 
 
 export function invoiceBalance(invoice: {
   total: Decimal; paidTotal: Decimal; panelReceivable?: Decimal;
+  patientShare?: Decimal; panelPatientId?: string | null; corporatePanelId?: string | null;
+  status?: string | null;
+  paymentReceipts?: Array<{ amount: unknown; isReversed?: boolean }> | null;
   panelRemittanceAllocations?: { allocatedAmount: Decimal }[];
 }) {
   const panelBilled = invoice.panelReceivable ?? new Decimal(0);
   const panelPaid = (invoice.panelRemittanceAllocations ?? []).reduce((sum, a) => sum.plus(a.allocatedAmount), new Decimal(0));
-  const patientDue = Decimal.max(invoice.total.minus(panelBilled).minus(invoice.paidTotal), 0);
-  const panelDue = Decimal.max(panelBilled.minus(panelPaid), 0);
-  return { patientDue, panelDue, due: patientDue.plus(panelDue), panelPaid, collected: invoice.paidTotal.plus(panelPaid) };
+  const fin = resolveInvoiceFinancialStatus(
+    {
+      total: invoice.total,
+      patientShare: invoice.patientShare ?? invoice.total.minus(panelBilled),
+      panelReceivable: panelBilled,
+      panelPatientId: invoice.panelPatientId,
+      corporatePanelId: invoice.corporatePanelId,
+      status: invoice.status,
+    },
+    invoice.paidTotal,
+    invoice.paymentReceipts ?? undefined
+  );
+
+  const patientDue = fin.patientDue;
+  const panelDue = fin.isVoid ? new Decimal(0) : Decimal.max(panelBilled.minus(panelPaid), 0);
+  return {
+    patientDue,
+    panelDue,
+    due: patientDue.plus(panelDue),
+    panelPaid,
+    collected: fin.netCollected.plus(panelPaid),
+    isVoid: fin.isVoid,
+    isRefunded: fin.isRefunded,
+    status: fin.status,
+  };
 }
 
 export function panelPaymentFilter(method?: string, receivedById?: string): Prisma.PanelRemittanceWhereInput {

@@ -237,8 +237,8 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
       // 2. Outstanding only filter
       if (isOutstandingOnly && (inv.balanceDue <= 0 || inv.status === 'REFUNDED' || inv.status === 'VOID' || inv.transactionType === 'Refund / Reversal' || Number(inv.collectedAmount ?? 0) < 0)) return false;
 
-      // 2b. Refunds page filter: show original invoice for refunded records (exclude negative reversal rows)
-      if (recordFilter === 'REFUNDED' && (inv.transactionType === 'Refund / Reversal' || Number(inv.collectedAmount ?? 0) < 0)) return false;
+      // 2b. Refunds page filter: show refund transactions (actual refund date and amount)
+      if (recordFilter === 'REFUNDED' && inv.transactionType !== 'Refund / Reversal') return false;
 
       // 3. Status filter
       if (statusFilter !== 'ALL' && inv.status !== statusFilter) return false;
@@ -286,7 +286,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
     const seen = new Set<string>();
     return filteredInvoices.reduce(
       (acc, i) => {
-        acc.totalInvoices += i.transactionType === 'Original Invoice' ? 1 : 0;
+        acc.totalInvoices += (i.transactionType === 'Original Invoice' || recordFilter === 'REFUNDED') ? 1 : 0;
         acc.totalGross += i.grossAmount ?? i.subtotal;
         acc.totalDiscount += i.discountAmount ?? i.discountTotal;
         acc.totalBilled += i.billingAmount ?? i.total;

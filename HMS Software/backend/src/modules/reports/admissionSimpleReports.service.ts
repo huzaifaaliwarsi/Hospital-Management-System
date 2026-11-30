@@ -1,3 +1,4 @@
+import { invoiceBalance } from '@/shared/departmentCollections';
 import { Decimal } from '@prisma/client/runtime/library';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/db/client';
@@ -71,7 +72,18 @@ export const admissionSimpleReportsService = {
           dischargedAt: true,
           status: true,
           department: { select: { name: true } },
-          hospitalInvoices: { select: { total: true, paidTotal: true } },
+          hospitalInvoices: {
+            select: {
+              total: true,
+              paidTotal: true,
+              patientShare: true,
+              panelReceivable: true,
+              panelPatientId: true,
+              corporatePanelId: true,
+              status: true,
+              paymentReceipts: { select: { amount: true, isReversed: true } },
+            },
+          },
         },
         take: 5000,
       }),
@@ -119,7 +131,7 @@ export const admissionSimpleReportsService = {
       if (a.dischargedAt && a.dischargedAt >= start && a.dischargedAt <= end) b.discharges += 1;
       if (a.status === 'ACTIVE') b.active += 1;
       if (a.status === 'DISCHARGE_PENDING') b.pendingDischarge += 1;
-      const due = a.hospitalInvoices.reduce((s, i) => s.plus(i.total.minus(i.paidTotal)), new Decimal(0));
+      const due = a.hospitalInvoices.reduce((s, i) => s.plus(invoiceBalance(i as any).patientDue), new Decimal(0));
       if (due.greaterThan(0)) b.hospitalOutstanding = b.hospitalOutstanding.plus(due);
     }
     const rows = Array.from(byDept.values()).sort((x, y) => x.department.localeCompare(y.department));
@@ -173,7 +185,18 @@ export const admissionSimpleReportsService = {
             ...patientNameSelect,
             doctor: { select: { fullName: true } },
             department: { select: { name: true } },
-            hospitalInvoices: { select: { total: true, paidTotal: true } },
+            hospitalInvoices: {
+              select: {
+                total: true,
+                paidTotal: true,
+                patientShare: true,
+                panelReceivable: true,
+                panelPatientId: true,
+                corporatePanelId: true,
+                status: true,
+                paymentReceipts: { select: { amount: true, isReversed: true } },
+              },
+            },
           },
           take: 1,
           orderBy: { admittedAt: 'desc' },
@@ -198,7 +221,7 @@ export const admissionSimpleReportsService = {
           department: a?.department.name ?? null,
           doctor: a?.doctor?.fullName ?? null,
           admittedAt: a?.admittedAt ?? null,
-          hospitalDue: a ? a.hospitalInvoices.reduce((s, i) => s.plus(i.total.minus(i.paidTotal)), new Decimal(0)) : new Decimal(0),
+          hospitalDue: a ? a.hospitalInvoices.reduce((s, i) => s.plus(invoiceBalance(i as any).patientDue), new Decimal(0)) : new Decimal(0),
         };
       })
       .filter((r) => !query.bedStatus || r.bedStatus === query.bedStatus)
@@ -316,7 +339,18 @@ export const admissionSimpleReportsService = {
       include: {
         ...patientNameSelect,
         department: { select: { name: true } },
-        hospitalInvoices: { select: { total: true, paidTotal: true } },
+        hospitalInvoices: {
+          select: {
+            total: true,
+            paidTotal: true,
+            patientShare: true,
+            panelReceivable: true,
+            panelPatientId: true,
+            corporatePanelId: true,
+            status: true,
+            paymentReceipts: { select: { amount: true, isReversed: true } },
+          },
+        },
         paymentReceipts: { where: { isReversed: false }, select: { receiptNumber: true, collectedAt: true }, orderBy: { collectedAt: 'desc' }, take: 1 },
         paymentRequests: { select: { status: true, requestedAt: true }, orderBy: { requestedAt: 'desc' }, take: 1 },
         dischargeClearances: { where: { clearanceType: 'HOSPITAL_BILLING' }, select: { status: true } },
@@ -343,9 +377,10 @@ export const admissionSimpleReportsService = {
 
     const rows = admissions
       .map((a) => {
+        const balances = a.hospitalInvoices.map((i) => invoiceBalance(i as any));
         const charges = a.hospitalInvoices.reduce((s, i) => s.plus(i.total), new Decimal(0));
-        const paid = a.hospitalInvoices.reduce((s, i) => s.plus(i.paidTotal), new Decimal(0));
-        const outstanding = charges.minus(paid);
+        const paid = balances.reduce((s, b) => s.plus(b.collected), new Decimal(0));
+        const outstanding = balances.reduce((s, b) => s.plus(b.patientDue), new Decimal(0));
         const paymentStatus = charges.isZero() ? 'NO_CHARGES' : outstanding.lessThanOrEqualTo(0) ? 'PAID' : paid.isZero() ? 'UNPAID' : 'PARTIALLY_PAID';
         const direct = a.paymentReceipts[0];
         const viaInvoice = latestInvoiceReceipt.get(a.id);
