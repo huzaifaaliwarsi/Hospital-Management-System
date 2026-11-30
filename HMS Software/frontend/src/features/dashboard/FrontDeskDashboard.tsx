@@ -1,3 +1,8 @@
+import { cashBalanceOptions, appointmentListOptions, rawInvoiceListOptions } from '../../services/frontdeskApiService';
+import { fetchAdmissionsOptions } from '../../services/admissionService';
+import { fetchPatientsOptions } from '../../services/patientRegistryService';
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '../../queryClient';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   TrendingUp,
@@ -49,7 +54,7 @@ import { useRouter } from '../../context/RouterContext';
 import { useAuth } from '../../context/AuthContext';
 import { frontdeskApiService, appointmentsApiService } from '../../services/frontdeskApiService';
 import { fetchAdmissions } from '../../services/admissionService';
-import { getAllPatients, primePatientRegistryCache } from '../../services/patientRegistryService';
+import { getAllPatients, fetchPatients } from '../../services/patientRegistryService';
 import { getHospitalCurrentDate, formatDateISO } from '../../utils/dateConstants';
 import { InvoiceDetailModal, InvoiceModalAction } from '../frontDesk/billing/InvoiceDetailModal';
 
@@ -142,10 +147,6 @@ export const FrontDeskDashboard: React.FC = () => {
   const { navigate } = useRouter();
   const { currentUser } = useAuth();
 
-  const [data, setData] = useState<DashboardState>(EMPTY_STATE);
-  const [rawInvoices, setRawInvoices] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   // Tab & Filter states
   const [activeTab, setActiveTab] = useState<'invoices' | 'admissions' | 'transactions'>('invoices');
@@ -159,22 +160,20 @@ export const FrontDeskDashboard: React.FC = () => {
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
   const [modalInitialAction, setModalInitialAction] = useState<InvoiceModalAction | undefined>(undefined);
 
-  const fetchDashboard = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const today = formatDateISO(getHospitalCurrentDate());
-      await primePatientRegistryCache();
-
-      const [appointmentsRes, invoicesRes, cashRes, admissionsRes] = await Promise.all([
-        appointmentsApiService.getAppointments({ date: today }).catch(() => []),
-        frontdeskApiService.getInvoices().catch(() => []),
-        frontdeskApiService.getCashBalance().catch(() => null),
-        fetchAdmissions().catch(() => []),
-      ]);
-
+  const today = formatDateISO(getHospitalCurrentDate());
+  const appointmentsQuery = useQuery(appointmentListOptions({ date: today }));
+  const invoicesQuery = useQuery(rawInvoiceListOptions());
+  const cashQuery = useQuery(cashBalanceOptions());
+  const admissionsQuery = useQuery(fetchAdmissionsOptions());
+  const patientsQuery = useQuery(fetchPatientsOptions());
+  const dashboardData = useMemo(() => {
+    const appointmentsRes = appointmentsQuery.data;
+    const invoicesRes = invoicesQuery.data;
+    const cashRes = cashQuery.data;
+    const admissionsRes = admissionsQuery.data;
+    const patients = patientsQuery.data;
+    if (!appointmentsRes || !invoicesRes || !cashRes || !admissionsRes || !patients) return undefined;
       const allInvoices = invoicesRes as any[];
-      setRawInvoices(allInvoices);
 
       const todayInvoices = allInvoices.filter((inv) => String(inv.createdAt).slice(0, 10) === today);
       const opdCount = todayInvoices.filter((inv) => inv.encounterType === 'OPD').length;
@@ -216,7 +215,6 @@ export const FrontDeskDashboard: React.FC = () => {
         };
       });
 
-      const patients = getAllPatients();
       const recentPatients = [...patients]
         .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
         .slice(0, 8)
@@ -256,7 +254,7 @@ export const FrontDeskDashboard: React.FC = () => {
         occurredAt: t.occurredAt,
       }));
 
-      setData({
+      return { rawInvoices: allInvoices, data: {
         todayAppointmentsCount: (appointmentsRes as any[]).length,
         todayAdmissionsCount,
         opdCount,
@@ -273,17 +271,13 @@ export const FrontDeskDashboard: React.FC = () => {
         recentInvoices,
         recentAdmissions,
         recentTransactions,
-      });
-    } catch (err: any) {
-      setError(err?.response?.data?.error?.message || err?.message || 'Failed to load Front Desk dashboard.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchDashboard();
-  }, []);
+      } };
+  }, [today, appointmentsQuery.data, invoicesQuery.data, cashQuery.data, admissionsQuery.data, patientsQuery.data]);
+  const data = dashboardData?.data || EMPTY_STATE;
+  const rawInvoices = dashboardData?.rawInvoices || [];
+  const loading = [appointmentsQuery, invoicesQuery, cashQuery, admissionsQuery, patientsQuery].some(q => q.isPending);
+  const error = [appointmentsQuery, invoicesQuery, cashQuery, admissionsQuery, patientsQuery].find(q => q.error)?.error?.message || null;
+  const fetchDashboard = async () => { await Promise.all([appointmentsQuery.refetch(), invoicesQuery.refetch(), cashQuery.refetch(), admissionsQuery.refetch(), patientsQuery.refetch()]); };
 
   const totalShiftRevenue = useMemo(() => {
     return data.cashCollected + data.onlineCollected;
@@ -2221,9 +2215,6 @@ export const FrontDeskDashboard: React.FC = () => {
           onClose={() => {
             setSelectedInvoiceId(null);
             setModalInitialAction(undefined);
-          }}
-          onChanged={() => {
-            fetchDashboard();
           }}
         />
       )}

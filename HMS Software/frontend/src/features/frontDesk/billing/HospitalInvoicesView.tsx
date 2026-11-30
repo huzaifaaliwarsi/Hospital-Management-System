@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Receipt,
@@ -23,7 +24,7 @@ import {
 } from 'lucide-react';
 import { formatPKR } from '../../../utils/formatters';
 import {
-  fetchInvoices,
+  fetchInvoicesOptions,
   InvoiceSummary,
   InvoiceStatus,
   EncounterType,
@@ -35,6 +36,7 @@ import {
   getHospitalCurrentDate,
 } from '../../../utils/dateConstants';
 import { useToast } from '../../../context/ToastContext';
+import { queryClient, queryKeys } from '../../../queryClient';
 
 export type CareQueueFilter = 'ALL' | 'OPD' | 'ER' | 'OBS' | 'ADM' | 'CUSTOM';
 export type PayerFilter = 'ALL' | 'SELF_PAY' | 'PANEL';
@@ -98,10 +100,6 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
   }, [initialQueueFilter, encounterTypeFilter]);
 
   const toast = useToast();
-  const [invoices, setInvoices] = useState<InvoiceSummary[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Filter States
   const [activeQueue, setActiveQueue] = useState<CareQueueFilter>(resolvedInitialQueue);
@@ -161,75 +159,29 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
     }
   }, []);
 
-  const load = useCallback(async (mode: boolean | 'background' = false) => {
-    if (mode === true) {
-      setIsRefreshing(true);
-    } else if (mode === 'background') {
-      // Silent background fetch: keep current rows visible with zero flicker
-    } else {
-      setIsLoading(true);
-    }
-    setLoadError(null);
-
-    try {
-      const data = await fetchInvoices({
-        transactions: true,
-        hasDiscount: recordFilter === 'DISCOUNTED' ? true : undefined,
-        hasRefund: recordFilter === 'REFUNDED' ? true : undefined,
-        hasPayment: recordFilter === 'PAID' ? true : undefined,
-        hasOutstandingBalance: outstandingOnly ? true : undefined,
-      });
-      setInvoices(data);
-    } catch (err: any) {
-      if (mode !== 'background') {
-        setLoadError(
-          err?.response?.data?.error?.message || err?.message || 'Failed to load invoices from server.'
-        );
-      }
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, [recordFilter, outstandingOnly]);
-
-  // 1. Initial load
+  const invoiceQuery = useQuery({
+    ...fetchInvoicesOptions({
+      transactions: true,
+      hasDiscount: recordFilter === 'DISCOUNTED' ? true : undefined,
+      hasRefund: recordFilter === 'REFUNDED' ? true : undefined,
+      hasPayment: recordFilter === 'PAID' ? true : undefined,
+      hasOutstandingBalance: outstandingOnly ? true : undefined,
+    }),
+    refetchInterval: openInvoiceId ? false : 6000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: 'always',
+  });
+  const invoices = invoiceQuery.data || [];
+  const isLoading = invoiceQuery.isPending;
+  const isRefreshing = invoiceQuery.isFetching && !isLoading;
+  const loadError = invoiceQuery.error?.message || null;
+  const load = useCallback(async (_mode?: boolean | 'background') => { await invoiceQuery.refetch(); }, [invoiceQuery.refetch]);
   useEffect(() => {
-    load();
-  }, [load]);
-
-  // 2. Auto-sync on window focus (e.g. when returning to Front Desk from Admission/Pharmacy)
-  useEffect(() => {
-    const handleFocus = () => {
-      load('background');
-    };
-    window.addEventListener('focus', handleFocus);
-    return () => window.removeEventListener('focus', handleFocus);
-  }, [load]);
-
-  // 3. Auto-sync on application events (invoice updated, admission updated, pharmacy synced)
-  useEffect(() => {
-    const handleAppEvent = () => {
-      load('background');
-    };
-    window.addEventListener('hms-invoice-updated', handleAppEvent);
-    window.addEventListener('hms-admission-updated', handleAppEvent);
-    window.addEventListener('hms-pharmacy-synced', handleAppEvent);
-    return () => {
-      window.removeEventListener('hms-invoice-updated', handleAppEvent);
-      window.removeEventListener('hms-admission-updated', handleAppEvent);
-      window.removeEventListener('hms-pharmacy-synced', handleAppEvent);
-    };
-  }, [load]);
-
-  // 4. Background auto-polling every 6 seconds when document is visible
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible' && !openInvoiceId) {
-        load('background');
-      }
-    }, 6000);
-    return () => clearInterval(timer);
-  }, [load, openInvoiceId]);
+    const refresh = () => { void queryClient.invalidateQueries({ queryKey: queryKeys.invoices.all() }); };
+    const events = ['hms-invoice-updated', 'hms-admission-updated', 'hms-pharmacy-synced'];
+    events.forEach(event => window.addEventListener(event, refresh));
+    return () => events.forEach(event => window.removeEventListener(event, refresh));
+  }, []);
 
   // This component is reused for every Hospital Invoices / Payments /
   // Discounts / Refunds / Outstanding Balances nav item from the SAME
@@ -1060,7 +1012,6 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
           invoiceId={openInvoiceId}
           initialAction={openInvoiceAction}
           onClose={closeInvoiceModal}
-          onChanged={() => load(true)}
         />
       )}
     </div>

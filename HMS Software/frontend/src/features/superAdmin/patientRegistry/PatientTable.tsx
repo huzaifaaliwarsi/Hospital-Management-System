@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Eye,
   Edit2,
@@ -20,6 +20,7 @@ import { StatusBadge } from '../../../components/common/StatusBadge';
 interface PatientTableProps {
   patients: Patient[];
   totalUnfilteredCount: number;
+  resetPageKey?: string;
   onViewPatient: (patient: Patient) => void;
   onEditPatient: (patient: Patient) => void;
   onChangeStatus: (patient: Patient) => void;
@@ -30,6 +31,7 @@ interface PatientTableProps {
 export const PatientTable: React.FC<PatientTableProps> = ({
   patients,
   totalUnfilteredCount,
+  resetPageKey,
   onViewPatient,
   onEditPatient,
   onChangeStatus,
@@ -38,6 +40,7 @@ export const PatientTable: React.FC<PatientTableProps> = ({
 }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
+  useEffect(() => { setCurrentPage(1); }, [resetPageKey]);
 
   const totalPages = Math.ceil(patients.length / rowsPerPage) || 1;
   const safePage = Math.min(currentPage, totalPages);

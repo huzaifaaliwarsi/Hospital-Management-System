@@ -40,7 +40,7 @@ export const SuperAdminServicesRatesView: React.FC = () => {
   };
 
   // Master State
-  const [services, setServices] = useState<HospitalService[]>([]);
+  const [services, setServices] = useState<HospitalService[]>(() => ServiceRatesService.getServices());
   const [departments, setDepartments] = useState<Department[]>(() => DepartmentService.getDepartments());
   const [filters, setFilters] = useState<ServiceFilterState>({
     searchTerm: '',
@@ -58,12 +58,14 @@ export const SuperAdminServicesRatesView: React.FC = () => {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isBulkAddModalOpen, setIsBulkAddModalOpen] = useState(false);
   const [serviceToDelete, setServiceToDelete] = useState<HospitalService | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState<boolean>(() => ServiceRatesService.getServices().length === 0);
   const [loadError, setLoadError] = useState<string | null>(null);
 
 
   const loadData = async () => {
-    setIsLoading(true);
+    if (ServiceRatesService.getServices().length === 0) {
+      setIsLoading(true);
+    }
     setLoadError(null);
     try {
       const [list, depts] = await Promise.all([

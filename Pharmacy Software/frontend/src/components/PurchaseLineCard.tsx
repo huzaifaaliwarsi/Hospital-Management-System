@@ -202,7 +202,7 @@ export const PurchaseLineCard: React.FC<Props> = ({
               <option value="">Select medicine from formulary…</option>
               {medicines.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.name} ({m.code})
+                  {m.name} ({m.code}){m.genericName ? ` [${m.genericName}]` : ''}
                 </option>
               ))}
               {onRequestAddMedicine && <option value="__add__">+ Add New Medicine…</option>}

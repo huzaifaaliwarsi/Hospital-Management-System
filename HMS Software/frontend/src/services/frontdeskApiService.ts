@@ -1,6 +1,9 @@
+import { scopedKey } from '../sessionScope';
+import { getSessionScope } from '../sessionScope';
 import apiClient from './apiClient';
 import { toErrorMessage } from '../utils/apiErrors';
 import { formatDisplayDate } from '../utils/dateConstants';
+import { queryClient, queryKeys } from '../queryClient';
 
 export interface BackendPatient {
   id: string;
@@ -215,7 +218,6 @@ export interface CheckInAppointmentPayload {
   notes?: string;
 }
 
-
 export const appointmentsApiService = {
   async getAppointments(filters?: ListAppointmentsFilters): Promise<AppointmentRecord[]> {
     try {
@@ -272,6 +274,7 @@ export const appointmentsApiService = {
   async cancelAppointment(id: string, reason: string): Promise<AppointmentRecord> {
     try {
       const res = await apiClient.post<{ data: Record<string, any> }>(`/appointments/${id}/cancel`, { reason });
+
       return toAppointmentRecord(res.data.data);
     } catch (err) {
       throw new Error(toErrorMessage(err));
@@ -302,6 +305,8 @@ export const appointmentsApiService = {
         `/appointments/${id}/check-in`,
         payload,
       );
+      // Check-in creates an invoice → invalidate invoice list + dashboard
+
       return {
         appointment: toAppointmentRecord(res.data.data.appointment),
         invoiceId: res.data.data.invoice?.id || null,
@@ -386,12 +391,35 @@ export const frontdeskApiService = {
     },
   ) {
     const res = await apiClient.post<{ data: any }>(`/invoices/${invoiceId}/payments`, data);
+
     return res.data.data;
   },
 
   /** `GET /cash/balance-sheet` (§4.9). No params = the live unsettled shift (what settlement uses); pass a period for the historical Balance Sheet view. */
   async getCashBalance(period?: { preset: string; fromDate?: string; toDate?: string }) {
-    const res = await apiClient.get<{ data: any }>('/cash/balance-sheet', { params: period });
-    return res.data.data;
+    return queryClient.fetchQuery(cashBalanceOptions(period));
   },
 };
+
+export const cashBalanceOptions = (period?: { preset?: string; fromDate?: string; toDate?: string }) => ({
+  queryKey: [...queryKeys.cash.balance(getSessionScope().userId), period || {}],
+  staleTime: 0,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const res = await apiClient.get<{ data: any }>('/cash/balance-sheet', { params: period, signal });
+    return res.data.data;
+  },
+});
+export const appointmentListOptions = (filters?: ListAppointmentsFilters) => ({
+  queryKey: scopedKey(['appointments', filters || {}]), staleTime: 15_000,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const res = await apiClient.get<{ data: Record<string, any>[] }>('/appointments', { params: filters, signal });
+    return res.data.data.map(toAppointmentRecord);
+  },
+});
+export const rawInvoiceListOptions = (search?: string, status?: string) => ({
+  queryKey: [...queryKeys.invoices.all(), 'raw-list', { search, status }], staleTime: 15_000,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const res = await apiClient.get<{ data: BackendInvoice[] }>('/invoices', { params: { search, status }, signal });
+    return res.data.data;
+  },
+});

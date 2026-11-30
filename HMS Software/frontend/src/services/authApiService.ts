@@ -1,3 +1,4 @@
+import { changeSession, endSession, getSessionScope } from '../sessionScope';
 import apiClient, { setStoredSession, clearStoredSession } from './apiClient';
 
 export interface BackendLoginResponse {
@@ -72,6 +73,7 @@ export const authApiService = {
     });
 
     const data = res.data.data;
+    changeSession(data.user.id, mapRoleToPortalKey(data.user.role), true);
     setStoredSession({
       accessToken: data.accessToken,
       refreshToken: data.refreshToken,
@@ -83,12 +85,16 @@ export const authApiService = {
   },
 
   async logout(): Promise<void> {
+    const request = apiClient.post('/auth/logout');
+    endSession();
+    const endedGeneration = getSessionScope().generation;
+    clearStoredSession();
     try {
-      await apiClient.post('/auth/logout');
+      await request;
     } catch {
       // Proceed with local logout regardless of network failure
     } finally {
-      clearStoredSession();
+      if (getSessionScope().generation === endedGeneration) clearStoredSession();
     }
   },
 

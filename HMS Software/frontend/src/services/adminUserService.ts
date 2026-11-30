@@ -1,4 +1,7 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '../queryClient';
 import {
   AdminUser,
   AdminUserFilterState,
@@ -9,10 +12,10 @@ import { User } from '../types';
 import { formatDisplayDate } from '../utils/dateConstants';
 
 /**
- * Live Admin Users service — every read/write round-trips through
+ * Live Admin Users service â€” every read/write round-trips through
  * `/api/v1/portal-users*`, filtered to the Admin-tier roles
  * (`SUPER_ADMIN`, `ADMIN`). Same in-memory-cache pattern as the other
- * rewired Super Admin services — never localStorage, no fabricated
+ * rewired Super Admin services â€” never localStorage, no fabricated
  * credentials/audit-log store. The backend's real `AuditLog` table
  * (populated automatically for every mutating request, see `app.ts`'s
  * `auditLog` middleware) is the actual audit trail now; there is no
@@ -33,7 +36,7 @@ function formatTimestamp(iso?: string | null): string {
 /**
  * Maps a backend PortalUser row onto the frontend `AdminUser` shape.
  * `employeeCode` has no real backend equivalent for accounts with no linked
- * Staff record (e.g. the root Super Admin) — it falls back to a stable,
+ * Staff record (e.g. the root Super Admin) â€” it falls back to a stable,
  * id-derived display code rather than being fabricated business data.
  */
 function toAdminUser(raw: Record<string, any>): AdminUser {
@@ -61,10 +64,23 @@ function toAdminUser(raw: Record<string, any>): AdminUser {
 
 let cachedAdminUsers: AdminUser[] = [];
 
+export const fetchAdminUsersOptions = () => ({
+    queryKey: queryKeys.adminUsers(),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const res = await apiClient.get<{ data: Record<string, any>[] }>('/portal-users', { signal, params: { roles: ADMIN_ROLES, pageSize: 100 } });
+      cachedAdminUsers = res.data.data.map(toAdminUser);
+      return cachedAdminUsers;
+    },
+    staleTime: 10 * 60 * 1000, // 10 min freshness
+  });
+
 export async function fetchAdminUsers(): Promise<AdminUser[]> {
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/portal-users', { params: { roles: ADMIN_ROLES, pageSize: 100 } });
-  cachedAdminUsers = res.data.data.map(toAdminUser);
-  return cachedAdminUsers;
+  return queryClient.fetchQuery(fetchAdminUsersOptions());
+}
+
+/** Hook for components consuming admin users reactively */
+export function useAdminUsersQuery() {
+  return useQuery(fetchAdminUsersOptions());
 }
 
 export async function primeAdminUsersCache(): Promise<void> {
@@ -77,7 +93,8 @@ export async function primeAdminUsersCache(): Promise<void> {
 
 export class AdminUserService {
   static getAdminUsers(): AdminUser[] {
-    return cachedAdminUsers;
+    const fromQuery = queryClient.getQueryData<AdminUser[]>(queryKeys.adminUsers());
+    return fromQuery && fromQuery.length > 0 ? fromQuery : cachedAdminUsers;
   }
 
   static getAdminUserById(id: string): AdminUser | undefined {
@@ -95,10 +112,10 @@ export class AdminUserService {
   }
 
   /**
-   * Best-effort UX guard — the backend's `isProtected` flag and the
+   * Best-effort UX guard â€” the backend's `isProtected` flag and the
    * `assertActorMayManageRole` service-layer check (`portalUser.service.ts`)
-   * are the real enforcement (§3.2, §7.9). An Admin actor may never modify
-   * an Admin or Super Admin tier account — only a Super Admin can.
+   * are the real enforcement (Â§3.2, Â§7.9). An Admin actor may never modify
+   * an Admin or Super Admin tier account â€” only a Super Admin can.
    */
   static canActorModifyTarget(currentUser: User | null | undefined, target: AdminUser): { allowed: boolean; reason?: string } {
     if (!currentUser) return { allowed: false, reason: 'Authentication required to modify administrative users.' };
@@ -141,7 +158,7 @@ export class AdminUserService {
     return { isValid: true };
   }
 
-  /** Employee codes are display-only for Admin accounts (see `toAdminUser`) — this only guards against local duplicates. */
+  /** Employee codes are display-only for Admin accounts (see `toAdminUser`) â€” this only guards against local duplicates. */
   static validateEmployeeCode(code: string, currentId?: string): { isValid: boolean; message?: string } {
     const trimmed = code.trim().toUpperCase();
     if (!trimmed) return { isValid: true };
@@ -161,7 +178,7 @@ export class AdminUserService {
 
   /**
    * The offline/backend-unreachable fallback login path in `AuthContext.tsx`
-   * calls these — there is no more local plaintext-credential store to
+   * calls these â€” there is no more local plaintext-credential store to
    * fall back to (real passwords only ever live, hashed, on the backend),
    * so they always report "no local credential", which correctly fails
    * that fallback closed instead of trusting a stale mock password.
@@ -173,7 +190,7 @@ export class AdminUserService {
     return undefined;
   }
   static recordLogin(_userId: string): void {
-    // No-op — real last-login tracking happens server-side (`PortalUser.lastLoginAt`).
+    // No-op â€” real last-login tracking happens server-side (`PortalUser.lastLoginAt`).
   }
 
   static generateTemporaryPassword(): string {
@@ -206,11 +223,12 @@ export class AdminUserService {
       await apiClient.post(`/portal-users/${created.id}/status`, { status: 'SUSPENDED' });
       created.status = 'SUSPENDED';
     }
-    cachedAdminUsers = [created, ...cachedAdminUsers];
+    cachedAdminUsers = [created, ...cachedAdminUsers.filter(user => user.id !== created.id)];
+    await fetchAdminUsers();
     return created;
   }
 
-  /** `PATCH /portal-users/:id` (username is immutable post-creation — the backend rejects it) */
+  /** `PATCH /portal-users/:id` (username is immutable post-creation â€” the backend rejects it) */
   static async updateAdmin(id: string, values: AdminUserFormValues, currentUser?: User | null): Promise<AdminUser> {
     if (!currentUser) throw new Error('Authentication required: You must be signed in to update administrative users.');
     if (!values.fullName.trim()) throw new Error('Full Name is required.');
@@ -233,6 +251,7 @@ export class AdminUserService {
     }
 
     cachedAdminUsers = cachedAdminUsers.map((u) => (u.id === id ? updated : u));
+    await fetchAdminUsers();
     return updated;
   }
 
@@ -252,6 +271,7 @@ export class AdminUserService {
     const res = await apiClient.post<{ data: Record<string, any> }>(`/portal-users/${id}/reset-password`, { newPassword });
     const updated = toAdminUser(res.data.data);
     cachedAdminUsers = cachedAdminUsers.map((u) => (u.id === id ? updated : u));
+    await fetchAdminUsers();
     return { success: true, message: 'Temporary password updated successfully.' };
   }
 
@@ -263,6 +283,7 @@ export class AdminUserService {
     });
     const updated = toAdminUser(res.data.data);
     cachedAdminUsers = cachedAdminUsers.map((u) => (u.id === id ? updated : u));
+    await fetchAdminUsers();
     return { success: true, user: updated };
   }
 
@@ -272,6 +293,7 @@ export class AdminUserService {
     try {
       await apiClient.delete(`/portal-users/${id}`);
       cachedAdminUsers = cachedAdminUsers.filter((u) => u.id !== id);
+      await fetchAdminUsers();
       return { success: true };
     } catch (err: any) {
       return { success: false, message: err?.message || 'Failed to delete administrative account.' };
@@ -372,3 +394,8 @@ export class AdminUserService {
     });
   }
 }
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedAdminUsers = [];
+});

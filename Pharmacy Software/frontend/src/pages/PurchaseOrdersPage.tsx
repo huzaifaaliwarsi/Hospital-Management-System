@@ -563,7 +563,7 @@ export const PurchaseOrdersPage: React.FC<Props> = ({ canEdit, onConvert }) => {
                                   <option value="">Select medicine…</option>
                                   {medicines.map((m) => (
                                     <option key={m.id} value={m.id}>
-                                      {m.name} ({m.code})
+                                      {m.name} ({m.code}){m.genericName ? ` [${m.genericName}]` : ''}
                                     </option>
                                   ))}
                                   <option value="__add__">+ Add New Medicine…</option>

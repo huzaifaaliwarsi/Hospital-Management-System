@@ -1,6 +1,7 @@
 import apiClient from './apiClient';
 import type { StaffPaymentRecord } from '../features/superAdmin/payroll/StaffPaymentHistory';
 import { formatDisplayDate } from '../utils/dateConstants';
+import { queryClient, queryKeys } from '../queryClient';
 
 /**
  * Live Doctor Commission service — backed by `/api/v1/commission/rules`
@@ -204,9 +205,11 @@ export async function approveAllCommissionAccruals(staffId?: string): Promise<{ 
 
 export async function payCommissionAccrual(id: string, body: { amount: number; method: string; reference?: string; requestKey: string }): Promise<CommissionAccrual> {
   const res = await apiClient.post<{ data: Record<string, any> }>(`/commission/accruals/${id}/pay`, body);
+
   return toAccrual(res.data.data);
 }
 
 export async function payDoctorCommissionTotal(body: { staffId: string; accrualIds: string[]; amount: number; method: string; reference?: string; requestKey: string }): Promise<void> {
   await apiClient.post('/commission/pay-total', body);
+
 }

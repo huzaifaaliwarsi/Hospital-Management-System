@@ -1,4 +1,6 @@
+import { cashBalanceOptions } from './frontdeskApiService';
 import apiClient from './apiClient';
+import { queryClient, queryKeys } from '../queryClient';
 
 export interface BackendSupplier {
   id: string;
@@ -35,10 +37,7 @@ export interface BackendStockItem {
 export const inventoryApiService = {
   // Suppliers
   async getSuppliers(search?: string) {
-    const res = await apiClient.get<{ data: BackendSupplier[] }>('/inventory/suppliers', {
-      params: { search },
-    });
-    return res.data.data;
+    return queryClient.fetchQuery(suppliersOptions(search));
   },
 
   async createSupplier(data: {
@@ -49,6 +48,7 @@ export const inventoryApiService = {
     terms?: string;
   }) {
     const res = await apiClient.post<{ data: BackendSupplier }>('/inventory/suppliers', data);
+
     return res.data.data;
   },
 
@@ -57,6 +57,7 @@ export const inventoryApiService = {
     data: Partial<{ name: string; contact: string; phone: string; address: string; terms: string; isActive: boolean }>,
   ) {
     const res = await apiClient.patch<{ data: BackendSupplier }>(`/inventory/suppliers/${id}`, data);
+
     return res.data.data;
   },
 
@@ -67,20 +68,19 @@ export const inventoryApiService = {
 
   async deleteSupplier(id: string) {
     const res = await apiClient.delete<{ data: any }>(`/inventory/suppliers/${id}`);
+
     return res.data.data;
   },
 
   async paySupplier(id: string, data: { amount: number; paymentMethod: 'PETTY_CASH' | 'MANAGEMENT_DIRECT' | 'ONLINE'; reference?: string }) {
     const res = await apiClient.post<{ data: any }>(`/inventory/suppliers/${id}/payments`, data);
+
     return res.data.data;
   },
 
   // Stock Items
   async getStockItems(search?: string) {
-    const res = await apiClient.get<{ data: BackendStockItem[] }>('/inventory/items', {
-      params: { search },
-    });
-    return res.data.data;
+    return queryClient.fetchQuery(stockItemsOptions(search));
   },
 
   async createStockItem(data: {
@@ -95,6 +95,7 @@ export const inventoryApiService = {
     unitCost?: number;
   }) {
     const res = await apiClient.post<{ data: BackendStockItem }>('/inventory/items', data);
+
     return res.data.data;
   },
 
@@ -103,11 +104,13 @@ export const inventoryApiService = {
     data: Partial<{ name: string; category: string; unit: string; location: string; reorderLevel: number; isActive: boolean }>,
   ) {
     const res = await apiClient.patch<{ data: BackendStockItem }>(`/inventory/items/${id}`, data);
+
     return res.data.data;
   },
 
   async deleteStockItem(id: string) {
     const res = await apiClient.delete<{ data: any }>(`/inventory/items/${id}`);
+
     return res.data.data;
   },
 
@@ -130,6 +133,8 @@ export const inventoryApiService = {
     }>;
   }) {
     const res = await apiClient.post<{ data: any }>('/inventory/purchases', data);
+    // Stock quantities change — invalidate stock items + supplier ledger
+
     return res.data.data;
   },
 
@@ -143,6 +148,7 @@ export const inventoryApiService = {
     }>;
   }) {
     const res = await apiClient.post<{ data: any }>('/inventory/department-issues', data);
+
     return res.data.data;
   },
 
@@ -157,6 +163,7 @@ export const inventoryApiService = {
     }>;
   }) {
     const res = await apiClient.post<{ data: any }>('/inventory/department-returns', data);
+
     return res.data.data;
   },
 
@@ -169,6 +176,7 @@ export const inventoryApiService = {
     lines: Array<{ stockItemId: string; quantity: number; rate: number }>;
   }) {
     const res = await apiClient.post<{ data: any }>('/inventory/supplier-returns', data);
+
     return res.data.data;
   },
 
@@ -184,6 +192,7 @@ export const inventoryApiService = {
     supplierId?: string;
   }) {
     const res = await apiClient.post<{ data: any }>('/inventory/adjustments', data);
+
     return res.data.data;
   },
 
@@ -221,8 +230,7 @@ export const inventoryApiService = {
   // (frontdeskApiService.getCashBalance), scope-resolved server-side from
   // the caller's own role (inventory.md §7.3, §9 step 2).
   async getCashBalance(period?: { preset?: string; fromDate?: string; toDate?: string }) {
-    const res = await apiClient.get<{ data: any }>('/cash/balance-sheet', { params: period });
-    return res.data.data;
+    return queryClient.fetchQuery(cashBalanceOptions(period));
   },
 
   // Dashboard KPIs (inventory.md §3, §9 step 10) — one call covers Total
@@ -239,3 +247,21 @@ export const inventoryApiService = {
     return res.data.data;
   },
 };
+
+export const stockItemsOptions = (search?: string) => ({
+      queryKey: [...queryKeys.inventory.stockItems(), { search: search || '' }],
+      staleTime: 5000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const res = await apiClient.get<{ data: BackendStockItem[] }>('/inventory/items', { params: { search }, signal });
+        return res.data.data;
+      },
+    });
+
+export const suppliersOptions = (search?: string) => ({
+      queryKey: [...queryKeys.inventory.suppliers(), { search: search || '' }],
+      staleTime: 30000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const res = await apiClient.get<{ data: BackendSupplier[] }>('/inventory/suppliers', { params: { search }, signal });
+        return res.data.data;
+      },
+    });

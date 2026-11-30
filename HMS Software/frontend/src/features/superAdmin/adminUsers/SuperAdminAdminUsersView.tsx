@@ -34,8 +34,8 @@ export const SuperAdminAdminUsersView: React.FC = () => {
   const { currentUser } = useAuth();
 
   // Primary Data State
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [users, setUsers] = useState<AdminUser[]>(() => AdminUserService.getAdminUsers());
+  const [isLoading, setIsLoading] = useState<boolean>(() => AdminUserService.getAdminUsers().length === 0);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Filters State
@@ -66,7 +66,9 @@ export const SuperAdminAdminUsersView: React.FC = () => {
   };
 
   const refreshUsers = async () => {
-    setIsLoading(true);
+    if (AdminUserService.getAdminUsers().length === 0) {
+      setIsLoading(true);
+    }
     setLoadError(null);
     try {
       const updated = await fetchAdminUsers();

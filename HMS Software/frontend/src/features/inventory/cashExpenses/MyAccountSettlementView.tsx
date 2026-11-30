@@ -106,6 +106,12 @@ export const MyAccountSettlementView: React.FC = () => {
   const handleConfirm = async () => {
     setIsSaving(true);
     try {
+      const freshBalance = await inventoryApiService.getCashBalance();
+      const freshExpected = Number(freshBalance.summary?.expectedPhysicalCash ?? 0);
+      if (freshExpected !== expectedCash) {
+        setExpectedCash(freshExpected);
+        throw new Error('Cash balance changed. Review the updated amount and confirm again.');
+      }
       await submitSettlement({
         physicalCash: countedAmount,
         varianceReason: difference !== 0 ? reason.trim() : undefined,
@@ -257,7 +263,8 @@ export const MyAccountSettlementView: React.FC = () => {
         icon={History}
         filenamePrefix="Inventory_Settlement_History"
         allTimeOption
-        fetchReport={async (range) => ({
+        queryScope={filters}
+      fetchReport={async (range) => ({
           periodLabel: range.preset === 'all' ? 'All Time' : undefined,
           rows: await fetchMySettlements({ ...range, ...(filters.status ? { status: filters.status } : {}) }),
         })}

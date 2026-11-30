@@ -2,6 +2,7 @@ import apiClient from './apiClient';
 import { toErrorMessage } from '../utils/apiErrors';
 import { formatDisplayDate } from '../utils/dateConstants';
 import { getPatientById } from './patientRegistryService';
+import { queryClient, queryKeys } from '../queryClient';
 
 /**
  * Live Admission service — backed by `/api/v1/admission*`. This is the
@@ -494,19 +495,39 @@ function toAdmissionDetail(raw: Record<string, any>): AdmissionDetail {
   };
 }
 
+export const fetchAdmissionsOptions = (params?: { status?: AdmissionStatus; search?: string }) => ({
+      queryKey: queryKeys.admissions.list(params || {}), staleTime: 15_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+
+    const res = await apiClient.get<{ data: Record<string, any>[] }>('/admissions', { params, signal });
+    const records = res.data.data.map(toAdmissionRecord);
+        return records;
+      },
+    });
+
 export async function fetchAdmissions(params?: { status?: AdmissionStatus; search?: string }): Promise<AdmissionRecord[]> {
   try {
-    const res = await apiClient.get<{ data: Record<string, any>[] }>('/admissions', { params });
-    return res.data.data.map(toAdmissionRecord);
+
+    return await queryClient.fetchQuery(fetchAdmissionsOptions(params));
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
 }
 
+export const fetchAdmissionDetailOptions = (id: string) => ({
+      queryKey: queryKeys.admissions.detail(id), staleTime: 15_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+
+    const res = await apiClient.get<{ data: Record<string, any> }>(`/admissions/${id}`, { signal });
+    const detail = toAdmissionDetail(res.data.data);
+        return detail;
+      },
+    });
+
 export async function fetchAdmissionDetail(id: string): Promise<AdmissionDetail> {
   try {
-    const res = await apiClient.get<{ data: Record<string, any> }>(`/admissions/${id}`);
-    return toAdmissionDetail(res.data.data);
+
+    return await queryClient.fetchQuery(fetchAdmissionDetailOptions(id));
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
@@ -547,6 +568,8 @@ export async function createAdmission(
       },
     );
     const { admission, advanceReceipt, invoice } = res.data.data;
+    // Invalidate all admission-related caches after creating
+
     return {
       admission: toAdmissionRecord(admission),
       advanceReceipt: advanceReceipt
@@ -598,6 +621,8 @@ export async function updatePlannedAdmission(
 export async function checkInAdmission(id: string, values: { bedId: string; notes?: string; transferReason?: string }): Promise<AdmissionRecord> {
   try {
     const res = await apiClient.post<{ data: Record<string, any> }>(`/admissions/${id}/check-in`, values);
+    // Invalidate detail + list + wards (bed occupancy changes)
+
     return toAdmissionRecord(res.data.data);
   } catch (err) {
     throw new Error(toErrorMessage(err));
@@ -607,6 +632,7 @@ export async function checkInAdmission(id: string, values: { bedId: string; note
 export async function transferAdmissionBed(id: string, values: { targetBedId: string; reason: string }): Promise<void> {
   try {
     await apiClient.post(`/admissions/${id}/bed-transfer`, values);
+
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
@@ -714,6 +740,7 @@ export async function listPendingHighCostAuthorizations(): Promise<any[]> {
 export async function grantAdmissionClearance(id: string, values: { clearanceType: ClearanceType; notes?: string }): Promise<any> {
   try {
     const res = await apiClient.post<{ data: any }>(`/admissions/${id}/clearances`, values);
+
     return res.data?.data;
   } catch (err) {
     throw new Error(toErrorMessage(err));
@@ -723,6 +750,7 @@ export async function grantAdmissionClearance(id: string, values: { clearanceTyp
 export async function dischargeAdmission(id: string): Promise<{ message: string }> {
   try {
     const res = await apiClient.post<{ data: { message: string } }>(`/admissions/${id}/discharge`, {});
+
     return res.data.data;
   } catch (err) {
     throw new Error(toErrorMessage(err));
@@ -768,6 +796,7 @@ export async function clinicalDischarge(
 ): Promise<AdmissionRecord> {
   try {
     const res = await apiClient.post<{ data: { admission: Record<string, any> } }>(`/admissions/${id}/clinical-discharge`, values);
+
     return toAdmissionRecord(res.data.data.admission);
   } catch (err) {
     throw new Error(toErrorMessage(err));

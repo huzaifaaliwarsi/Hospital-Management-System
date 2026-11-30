@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { fetchInvoiceDetailOptions } from '../../../services/invoiceService';
 import { ServiceSourcePicker } from '../../../components/forms/ServiceSourcePicker';
 import { selectionFromSource } from '../../../utils/serviceSelection';
 import { HOSPITAL_SERVICE_SOURCE, NO_ACTIVE_DEPARTMENT_SERVICES, serviceSourceOptions, servicesForSource } from '../../../utils/serviceSelection';
@@ -34,7 +36,7 @@ export type InvoiceModalAction = 'addLine' | 'discount' | 'payment' | 'refund';
 interface InvoiceDetailModalProps {
   invoiceId: string;
   onClose: () => void;
-  onChanged: () => void;
+  onChanged?: () => void;
   /**
    * When true (fresh Walk-In / New Admission encounter), the modal opens
    * straight into the Collect Payment form — same one-continuous-flow
@@ -99,9 +101,10 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
   initialAction,
 }) => {
   const toast = useToast();
-  const [invoice, setInvoice] = useState<InvoiceDetail | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const invoiceQuery = useQuery({ ...fetchInvoiceDetailOptions(invoiceId), staleTime: 0 });
+  const invoice = invoiceQuery.data || null;
+  const isLoading = invoiceQuery.isPending;
+  const loadError = invoiceQuery.error?.message || null;
   const [activeAction, setActiveAction] = useState<ActiveAction>(
     initialAction ?? (autoOpenPayment ? 'payment' : null),
   );
@@ -185,7 +188,6 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
       await updateInvoiceWeight(invoice.id, val);
       toast.success(`Patient weight updated to ${val} kg.`);
       setIsEditingWeight(false);
-      await load();
       if (onChanged) onChanged();
     } catch (err: any) {
       toast.error(err?.response?.data?.error?.message || err?.message || 'Failed to update weight.');
@@ -194,22 +196,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
     }
   };
 
-  const load = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      setInvoice(await fetchInvoiceDetail(invoiceId));
-    } catch (err: any) {
-      setLoadError(err?.response?.data?.error?.message || err?.message || 'Failed to load invoice.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invoiceId]);
+  const load = async () => { await invoiceQuery.refetch(); };
 
   const eligibleHospitalServicesGross = useMemo(() => {
     if (!invoice) return 0;
@@ -293,8 +280,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
   const afterMutate = async (message: string) => {
     toast.success(message);
     closeAction();
-    await load();
-    onChanged();
+    onChanged?.();
   };
 
   const handleAddLine = async (e: React.FormEvent) => {
@@ -400,7 +386,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
 
       try {
         freshInvoice = await fetchInvoiceDetail(invoiceId);
-        setInvoice(freshInvoice);
+
       } catch {
         // fallback
       }

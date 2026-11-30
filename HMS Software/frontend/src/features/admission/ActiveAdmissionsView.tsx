@@ -1,9 +1,11 @@
+import { useQuery } from '@tanstack/react-query';
+import { fetchAdmissionsOptions } from '../../services/admissionService';
 import { AdmissionLedgerButton } from './AdmissionLedgerButton';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Users, Search, RotateCcw, Eye, RefreshCw, Activity } from 'lucide-react';
 import { PanelBadge } from '../../components/common/PanelBadge';
-import { DepartmentService, fetchDepartments } from '../../services/departmentService';
-import { StaffUserService, fetchStaffUsers } from '../../services/staffUserService';
+import { DepartmentService, fetchDepartments, fetchDepartmentsOptions } from '../../services/departmentService';
+import { StaffUserService, fetchStaffUsers, fetchStaffUsersOptions } from '../../services/staffUserService';
 import { Department } from '../../types/department';
 import { StaffUser } from '../../types/staffUser';
 import { fetchAdmissions, AdmissionRecord, AdmissionStatus } from '../../services/admissionService';
@@ -36,12 +38,8 @@ export const ActiveAdmissionsView: React.FC<ActiveAdmissionsViewProps> = ({
   showAmountColumn = false,
   children,
 }) => {
-  const [allDepartments, setAllDepartments] = useState<Department[]>(() => DepartmentService.getDepartments());
-  const [allStaff, setAllStaff] = useState<StaffUser[]>(() => StaffUserService.getStaffUsers());
-  useEffect(() => {
-    fetchDepartments().then(setAllDepartments).catch(() => {});
-    fetchStaffUsers().then(setAllStaff).catch(() => {});
-  }, []);
+  const allDepartments = useQuery(fetchDepartmentsOptions()).data || [];
+  const allStaff = useQuery(fetchStaffUsersOptions()).data || [];
   const departments = useMemo(() => allDepartments.filter((d) => d.status === 'Active'), [allDepartments]);
   const doctors = useMemo(() => allStaff.filter((s) => s.staffCategory === 'Doctor' && s.status === 'ACTIVE'), [allStaff]);
 
@@ -49,28 +47,13 @@ export const ActiveAdmissionsView: React.FC<ActiveAdmissionsViewProps> = ({
   const [doctorFilter, setDoctorFilter] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
 
-  const [admissions, setAdmissions] = useState<AdmissionRecord[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const admissionQuery = useQuery(fetchAdmissionsOptions(statusFilter !== 'ALL' ? { status: statusFilter as AdmissionStatus } : undefined));
+  const admissions = admissionQuery.data || [];
+  const isLoading = admissionQuery.isPending;
+  const loadError = admissionQuery.error?.message || null;
   const [detailId, setDetailId] = useState<string | null>(null);
 
-  const load = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      const params = statusFilter !== 'ALL' ? { status: statusFilter as AdmissionStatus } : undefined;
-      setAdmissions(await fetchAdmissions(params));
-    } catch (err: any) {
-      setLoadError(err?.message || 'Failed to load admissions.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter]);
+  const load = async () => { await admissionQuery.refetch(); };
 
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -389,7 +372,7 @@ export const ActiveAdmissionsView: React.FC<ActiveAdmissionsViewProps> = ({
           admissionId={detailId}
           initialTab={initialTab}
           onClose={() => setDetailId(null)}
-          onChanged={load}
+
         />
       )}
     </div>

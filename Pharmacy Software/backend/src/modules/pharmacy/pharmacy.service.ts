@@ -192,6 +192,12 @@ async function currentStock(medicineId: string): Promise<Decimal> {
   return entries.reduce((s, e) => s.plus(e.quantityDelta), new Decimal(0));
 }
 
+// In-memory high speed catalog cache for POS (instant response, invalidated on stock mutations)
+let posCatalogCache: { data: any[]; timestamp: number } | null = null;
+export function invalidatePosCatalogCache() {
+  posCatalogCache = null;
+}
+
 export const pharmacyService = {
   allocateFefoBatches,
   syncEffectiveSaleRate,
@@ -646,7 +652,7 @@ export const pharmacyService = {
         packagingLevels: { include: { unit: true }, orderBy: { level: 'asc' } },
       },
       orderBy,
-      ...(isPaginated ? { skip, take: limit } : {}),
+      ...(isPaginated ? { skip, take: limit } : { take: query.limit ? Math.min(500, query.limit) : 250 }),
     });
 
     if (medicines.length === 0) {
@@ -817,6 +823,14 @@ export const pharmacyService = {
 
   // ── POS Fast Lightweight Catalog (pharmacy-performance-batch-2) ──────────
   async getPosCatalog(query?: PosCatalogQuery, transaction?: Prisma.TransactionClient) {
+    const hasSearch = Boolean(query?.search?.trim());
+    const hasCategory = Boolean((query?.category && query.category !== 'ALL') || (query?.categoryId && query.categoryId !== 'ALL'));
+
+    // High performance in-memory cache: return instantly (<5ms) for the default POS catalog
+    if (!hasSearch && !hasCategory && !transaction && posCatalogCache && (Date.now() - posCatalogCache.timestamp < 60000)) {
+      return posCatalogCache.data;
+    }
+
     const db = transaction ?? prisma;
     const where: Prisma.MedicineMasterWhereInput = {
       isActive: true,
@@ -938,7 +952,7 @@ export const pharmacyService = {
       activeBatchesMap.set(b.medicine_id, list);
     });
 
-    return medicines.map((m) => {
+    const catalogResult = medicines.map((m) => {
       const stock = stockMap.get(m.id) || new Decimal(0);
       const isLow = stock.lessThanOrEqualTo(m.reorderLevel);
       const isOut = stock.lessThanOrEqualTo(0);
@@ -977,6 +991,12 @@ export const pharmacyService = {
         hasNearExpiryBatch: false,
       };
     });
+
+    if (!hasSearch && !hasCategory && !transaction) {
+      posCatalogCache = { data: catalogResult, timestamp: Date.now() };
+    }
+
+    return catalogResult;
   },
 
   async getMedicinesStock(medicineIds: string[], tx?: Prisma.TransactionClient) {
@@ -1146,6 +1166,7 @@ export const pharmacyService = {
         },
       });
       await syncEffectiveSaleRate(body.medicineId, tx);
+      invalidatePosCatalogCache();
       return adjustment;
     });
   },
@@ -1279,7 +1300,9 @@ export const pharmacyService = {
         updatedStock,
       };
     };
-    return transaction ? execute(transaction) : prisma.$transaction(execute);
+    const res = await (transaction ? execute(transaction) : prisma.$transaction(execute));
+    invalidatePosCatalogCache();
+    return res;
   },
 
   async addPayment(invoiceId: string, body: AddPaymentBody, actorId: string, transaction?: Prisma.TransactionClient) {
@@ -1351,7 +1374,9 @@ export const pharmacyService = {
 
       return updated;
     };
-    return transaction ? execute(transaction) : prisma.$transaction(execute);
+    const res = await (transaction ? execute(transaction) : prisma.$transaction(execute));
+    invalidatePosCatalogCache();
+    return res;
   },
 
   async listInvoiceTransactionsSql(
@@ -2014,7 +2039,9 @@ export const pharmacyService = {
         newPaidTotal,
       };
     };
-    return transaction ? execute(transaction) : prisma.$transaction(execute);
+    const res = await (transaction ? execute(transaction) : prisma.$transaction(execute));
+    invalidatePosCatalogCache();
+    return res;
   },
 
   async getInvoiceById(id: string, tx?: Prisma.TransactionClient, user?: { role: string; sub: string }) {

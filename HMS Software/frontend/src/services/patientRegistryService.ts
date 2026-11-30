@@ -1,3 +1,4 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
 import {
   Patient,
@@ -17,6 +18,7 @@ import {
 import { User } from '../types';
 import { getPanelByCode, getPanelById } from './panelService';
 import { getSavedPatientDetails } from '../utils/patientSearchDetails';
+import { queryClient, queryKeys } from '../queryClient';
 
 /**
  * Live Patient Registry service. This Super Admin screen is the
@@ -183,17 +185,59 @@ function toPatientFromSelfPay(raw: Record<string, any>): Patient {
 
 let cachedPatients: Patient[] = [];
 
-export async function fetchPatients(): Promise<Patient[]> {
-  const [panelRes, selfPayRes] = await Promise.all([
-    apiClient.get<{ data: Record<string, any>[] }>('/patients/panel', { params: { pageSize: 200 } }),
-    apiClient.get<{ data: Record<string, any>[] }>('/patients/encounters'),
+export const fetchPatientsOptions = () => ({
+    queryKey: queryKeys.patients.all(), staleTime: 15_000,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+  const readPanelPages = async () => {
+    const rows = new Map<string, Record<string, any>>();
+    let page = 1;
+    let totalPages = 1;
+    do {
+      signal.throwIfAborted();
+      const res = await apiClient.get<{ data: Record<string, any>[]; meta?: { pagination?: { totalPages: number } } }>('/patients/panel', {
+        params: { pageSize: 200, page }, signal,
+      });
+      res.data.data.forEach(row => rows.set(row.id, row));
+      totalPages = res.data.meta?.pagination?.totalPages ?? 1;
+      page += 1;
+    } while (page <= totalPages);
+    return [...rows.values()];
+  };
+  const [panelRows, selfPayRes] = await Promise.all([
+    readPanelPages(),
+    apiClient.get<{ data: Record<string, any>[] }>('/patients/encounters', { signal }),
   ]);
-
-  const panelPatients = panelRes.data.data.map(toPatientFromPanel);
-  const selfPayPatients = selfPayRes.data.data.map((raw) => toPatientFromSelfPay(raw));
+  signal.throwIfAborted();
+  const panelPatients = panelRows.map(toPatientFromPanel);
+  const selfPayPatients = selfPayRes.data.data.map(toPatientFromSelfPay);
 
   cachedPatients = [...panelPatients, ...selfPayPatients];
+  // Refresh only details already materialized by a search/write; do not create
+  // one retained query per row in the entire registry.
+  cachedPatients.forEach(patient => {
+    const key = queryKeys.patients.detail(patient.id);
+    if (queryClient.getQueryState(key)) queryClient.setQueryData(key, patient);
+  });
   return cachedPatients;
+    },
+  });
+
+/** Targeted server search reaches older self-pay records outside the recent-50 list.
+ * The backend still caps each result at 50; this is not complete enumeration. */
+export const selfPayRegistrySearchOptions = (search: string) => ({
+  queryKey: queryKeys.patients.list({ selfPaySearch: search.trim() }),
+  staleTime: 15_000,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const res = await apiClient.get<{ data: Record<string, any>[] }>('/patients/encounters', { params: { search: search.trim() }, signal });
+    signal.throwIfAborted();
+    const patients = res.data.data.map(toPatientFromSelfPay);
+    patients.forEach(patient => queryClient.setQueryData(queryKeys.patients.detail(patient.id), patient));
+    return patients;
+  },
+});
+
+export async function fetchPatients(): Promise<Patient[]> {
+  return await queryClient.fetchQuery(fetchPatientsOptions());
 }
 
 export async function primePatientRegistryCache(): Promise<void> {
@@ -209,7 +253,7 @@ export function getAllPatients(): Patient[] {
 }
 
 export function getPatientById(id: string): Patient | undefined {
-  return cachedPatients.find((p) => p.id === id);
+  return queryClient.getQueryData<Patient>(queryKeys.patients.detail(id)) || cachedPatients.find((p) => p.id === id);
 }
 
 export function getPatientByMr(mrNumber: string): Patient | undefined {
@@ -251,12 +295,12 @@ export interface PanelPatientSearchResult {
  * Lets New Admission reuse an existing panel patient instead of always
  * inline-registering a brand-new record for the same real person.
  */
-export async function searchPanelPatients(query: string = '', panelId?: string): Promise<PanelPatientSearchResult[]> {
+export async function searchPanelPatients(query: string = '', panelId?: string, signal?: AbortSignal): Promise<PanelPatientSearchResult[]> {
   const trimmed = query.trim();
   const params: Record<string, any> = { pageSize: 25 };
   if (trimmed) params.search = trimmed;
   if (panelId) params.corporatePanelId = panelId;
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/patients/panel', { params });
+  const res = await apiClient.get<{ data: Record<string, any>[] }>('/patients/panel', { params, signal });
   return res.data.data.map((raw) => ({
     id: raw.id,
     fullName: raw.fullName,
@@ -281,11 +325,11 @@ export async function searchPanelPatients(query: string = '', panelId?: string):
 /**
  * Live search of Self-Pay encounters by name/MR#/CNIC/phone — backed by `GET /patients/encounters`.
  */
-export async function searchSelfPayPatients(query: string = ''): Promise<PanelPatientSearchResult[]> {
+export async function searchSelfPayPatients(query: string = '', signal?: AbortSignal): Promise<PanelPatientSearchResult[]> {
   const trimmed = query.trim();
   const params: Record<string, any> = {};
   if (trimmed) params.search = trimmed;
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/patients/encounters', { params });
+  const res = await apiClient.get<{ data: Record<string, any>[] }>('/patients/encounters', { params, signal });
   return (res.data?.data || []).map((raw) => ({
     id: raw.id,
     fullName: raw.fullName,
@@ -310,19 +354,20 @@ export async function searchPatientsUnified(
   query: string = '',
   mode: 'PANEL' | 'SELF_PAY' | 'ALL' = 'ALL',
   panelId?: string,
+  signal?: AbortSignal,
 ): Promise<PanelPatientSearchResult[]> {
   const trimmed = query.trim();
   if (!trimmed) {
-    if (mode === 'PANEL') return searchPanelPatients('', panelId);
+    if (mode === 'PANEL') return searchPanelPatients('', panelId, signal);
     return [];
   }
 
-  if (mode === 'PANEL') return searchPanelPatients(trimmed, panelId);
-  if (mode === 'SELF_PAY') return searchSelfPayPatients(trimmed);
+  if (mode === 'PANEL') return searchPanelPatients(trimmed, panelId, signal);
+  if (mode === 'SELF_PAY') return searchSelfPayPatients(trimmed, signal);
 
   const [panelResults, selfPayResults] = await Promise.all([
-    searchPanelPatients(trimmed, panelId).catch(() => []),
-    searchSelfPayPatients(trimmed).catch(() => []),
+    searchPanelPatients(trimmed, panelId, signal).catch(error => { if (signal?.aborted || error?.code === 'ERR_CANCELED') throw error; return []; }),
+    searchSelfPayPatients(trimmed, signal).catch(error => { if (signal?.aborted || error?.code === 'ERR_CANCELED') throw error; return []; }),
   ]);
 
   const seen = new Set<string>();
@@ -396,7 +441,8 @@ export async function checkDuplicates(
       reason: raw.reason || '',
       matchType: raw.matchType,
     };
-  } catch {
+  } catch (error) {
+    if ((error as any)?.code === 'ERR_CANCELED') throw error;
     // Fail open — see doc comment above.
     return { severity: 'NONE', isExactCnic: false, isExactPassport: false, isPossibleDuplicate: false, matchedPatients: [], reason: '' };
   }
@@ -494,15 +540,22 @@ export async function createPatient(
   try {
     if (formData.payerType === 'Corporate / Panel') {
       const res = await apiClient.post<{ data: Record<string, any> }>('/patients/panel', toBackendPanelPayload(formData));
-      await fetchPatients();
-      return { success: true, patient: getPatientById(res.data.data.id) };
+      return { success: true, patient: rememberPatient(toPatientFromPanel(res.data.data)) };
     }
     const res = await apiClient.post<{ data: Record<string, any> }>('/patients/encounters', toBackendSelfPayPayload(formData));
-    await fetchPatients();
-    return { success: true, patient: getPatientById(res.data.data.id) };
+    return { success: true, patient: rememberPatient(toPatientFromSelfPay(res.data.data)) };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Failed to register patient.' };
   }
+}
+
+/** Upsert only server-returned records; keep the full registry stale until its next read. */
+function rememberPatient(patient: Patient): Patient {
+  cachedPatients = [patient, ...cachedPatients.filter(row => row.id !== patient.id)];
+  queryClient.setQueryData(queryKeys.patients.detail(patient.id), patient);
+  queryClient.setQueryData(queryKeys.patients.all(), cachedPatients);
+  void queryClient.invalidateQueries({ queryKey: queryKeys.patients.all(), exact: true, refetchType: 'none' });
+  return patient;
 }
 
 /** `PATCH /patients/panel/:id` or `PATCH /patients/encounters/:id` */
@@ -535,14 +588,12 @@ export async function updatePatient(
 
   try {
     if (existing.payerType === 'Self Pay') {
-      await apiClient.patch(`/patients/encounters/${id}`, toBackendSelfPayPayload(formData));
-      await fetchPatients();
-      return { success: true, patient: getPatientById(id) };
+      const res = await apiClient.patch(`/patients/encounters/${id}`, toBackendSelfPayPayload(formData));
+      return { success: true, patient: rememberPatient(toPatientFromSelfPay(res.data.data)) };
     }
 
-    await apiClient.patch(`/patients/panel/${id}`, toBackendPanelPayload(formData));
-    await fetchPatients();
-    return { success: true, patient: getPatientById(id) };
+    const res = await apiClient.patch(`/patients/panel/${id}`, toBackendPanelPayload(formData));
+    return { success: true, patient: rememberPatient(toPatientFromPanel(res.data.data)) };
   } catch (err: any) {
     return { success: false, error: err?.response?.data?.message || err?.message || 'Failed to update patient.' };
   }
@@ -561,9 +612,8 @@ export async function updatePatientStatus(
   }
 
   try {
-    await apiClient.patch(`/patients/panel/${id}`, { status: newStatus });
-    await fetchPatients();
-    return { success: true, patient: getPatientById(id) };
+    const res = await apiClient.patch(`/patients/panel/${id}`, { status: newStatus });
+    return { success: true, patient: rememberPatient(toPatientFromPanel(res.data.data)) };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Failed to update status.' };
   }
@@ -955,3 +1005,8 @@ export async function commitBatchPatients(validResults: ImportPatientRowResult[]
 
   return { rowsProcessed: validResults.length, patientsCreated, duplicatesSkipped, rowsFailed, errorRows };
 }
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedPatients = [];
+});

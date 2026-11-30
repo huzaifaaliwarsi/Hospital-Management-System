@@ -1,4 +1,7 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '../queryClient';
 import {
   Department,
   DepartmentFilterState,
@@ -12,18 +15,18 @@ import { User } from '../types';
 import { formatDisplayDate } from '../utils/dateConstants';
 
 /**
- * Live Departments service — every read/write round-trips through
+ * Live Departments service â€” every read/write round-trips through
  * `/api/v1/setup/departments*`. `cachedDepartments` is an in-memory-only
  * mirror of the last real fetch (never localStorage) so the many other
  * screens that need a synchronous department list for dropdowns (Services
  * & Rates, Wards/Rooms/Beds, Staff Users, Shift Management) keep working
- * without every one of them becoming async — call `primeDepartmentsCache()`
+ * without every one of them becoming async â€” call `primeDepartmentsCache()`
  * once per session (see `AuthContext`) to warm it.
  */
 
 /**
  * Helper to build standard audit user string e.g. "Prof. Dr. Tariq Saeed (Super Admin)"
- * Kept for callers that still pass a `currentUser` — the backend now resolves
+ * Kept for callers that still pass a `currentUser` â€” the backend now resolves
  * and returns the authoritative actor label itself, so this is only used as
  * a last-resort local fallback before a create/update response arrives.
  */
@@ -125,7 +128,7 @@ function toDepartment(raw: Record<string, any>): Department {
 
 /**
  * Maps the frontend form shape onto the backend request body.
- * NOTE: `headUserId` is only forwarded when it is a real Staff UUID — the
+ * NOTE: `headUserId` is only forwarded when it is a real Staff UUID â€” the
  * "Head / In-charge" picker still sources its options from
  * `departmentMockData.ts`'s placeholder `DOC-xxx` ids until Staff Users
  * (Phase 2.8 of `SUPERADMIN_COMPLETION_PLAN.md`) is wired to real Staff
@@ -158,13 +161,27 @@ function toBackendPayload(payload: DepartmentFormValues): Record<string, unknown
 
 let cachedDepartments: Department[] = [];
 
+export const fetchDepartmentsOptions = () => ({
+    queryKey: queryKeys.departments.all(),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/departments', { signal });
+      const mapped = res.data.data.map(toDepartment);
+      cachedDepartments = mapped;
+      return mapped;
+    },
+    staleTime: 15 * 60 * 1000, // 15 min freshness for clinical & administrative departments
+  });
+
 export async function fetchDepartments(): Promise<Department[]> {
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/departments');
-  cachedDepartments = res.data.data.map(toDepartment);
-  return cachedDepartments;
+  return queryClient.fetchQuery(fetchDepartmentsOptions());
 }
 
-/** Async warm-up — call once at app startup (post-login) so sync readers below have real data. */
+/** Hook for components consuming departments reactively */
+export function useDepartmentsQuery() {
+  return useQuery(fetchDepartmentsOptions());
+}
+
+/** Async warm-up â€” call once at app startup (post-login) so sync readers below have real data. */
 export async function primeDepartmentsCache(): Promise<void> {
   try {
     await fetchDepartments();
@@ -174,17 +191,23 @@ export async function primeDepartmentsCache(): Promise<void> {
 }
 
 /**
- * Client service layer for Departments module — backed by the live API.
+ * Client service layer for Departments module â€” backed by the live API.
  */
 import { downloadDepartmentsBulkTemplate } from '../utils/hmsBulkImportTemplates';
 
 export class DepartmentService {
+  /** Helper to get current authoritative department list from TanStack Query or fallback */
+  private static getLiveList(): Department[] {
+    const fromQuery = queryClient.getQueryData<Department[]>(queryKeys.departments.all());
+    return fromQuery && fromQuery.length > 0 ? fromQuery : cachedDepartments;
+  }
+
   /**
    * Legacy entry point kept for existing call sites: returns the real,
    * backend-sourced cache rather than reading/seeding localStorage.
    */
-  static loadDepartmentsFromStorage(_initialData: Department[]): Department[] {
-    return cachedDepartments;
+  static loadDepartmentsFromStorage(_initialData?: Department[]): Department[] {
+    return DepartmentService.getLiveList();
   }
 
   /** No-op: persistence now happens per-mutation against the real backend, never as a client-side snapshot. */
@@ -194,17 +217,14 @@ export class DepartmentService {
 
   /**
    * Canonical helper to resolve a department reference (id, code, or exact
-   * name) into a standardized { id, name, code }. With real UUID-backed
-   * departments, an id/code/name lookup against the live list is always
-   * sufficient — there is no longer a fixed 'DEP-01'..'DEP-12' id space to
-   * guess at, so no fabricated fallback mapping is applied here.
+   * name) into a standardized { id, name, code }.
    */
   static resolveCanonicalDepartment(
     rawId?: string | null,
     rawName?: string | null,
     departmentsList?: Department[]
   ): { id: string; name: string; code: string } {
-    const departments = departmentsList && departmentsList.length > 0 ? departmentsList : cachedDepartments;
+    const departments = departmentsList && departmentsList.length > 0 ? departmentsList : DepartmentService.getLiveList();
 
     const cleanId = (rawId || '').trim();
     const cleanName = (rawName || '').trim();
@@ -231,9 +251,9 @@ export class DepartmentService {
     };
   }
 
-  /** Retrieve departments — accepts optional array (for local-state filtering) and filter parameters. */
+  /** Retrieve departments â€” accepts optional array (for local-state filtering) and filter parameters. */
   static getDepartments(allDepartments?: Department[], filters?: DepartmentFilterState): Department[] {
-    const list = allDepartments && allDepartments.length > 0 ? allDepartments : cachedDepartments;
+    const list = allDepartments && allDepartments.length > 0 ? allDepartments : DepartmentService.getLiveList();
 
     if (!filters) return list;
 
@@ -275,13 +295,13 @@ export class DepartmentService {
     });
   }
 
-  /** Retrieve department by ID — accepts (departments, id) or just (id). */
+  /** Retrieve department by ID â€” accepts (departments, id) or just (id). */
   static getDepartmentById(allDepartmentsOrId: Department[] | string, idOrUndefined?: string): Department | undefined {
     let list: Department[];
     let targetId: string;
     if (typeof allDepartmentsOrId === 'string') {
       targetId = allDepartmentsOrId;
-      list = cachedDepartments;
+      list = DepartmentService.getLiveList();
     } else {
       list = allDepartmentsOrId;
       targetId = idOrUndefined || '';
@@ -294,6 +314,8 @@ export class DepartmentService {
     const res = await apiClient.post<{ data: Record<string, any> }>('/setup/departments', toBackendPayload(payload));
     const created = toDepartment(res.data.data);
     cachedDepartments = [created, ...cachedDepartments];
+    queryClient.setQueryData(queryKeys.departments.all(), cachedDepartments);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.departments.all() });
     return created;
   }
 
@@ -302,6 +324,8 @@ export class DepartmentService {
     const res = await apiClient.patch<{ data: Record<string, any> }>(`/setup/departments/${id}`, toBackendPayload(payload));
     const updated = toDepartment(res.data.data);
     cachedDepartments = cachedDepartments.map((d) => (d.id === id ? updated : d));
+    queryClient.setQueryData(queryKeys.departments.all(), cachedDepartments);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.departments.all() });
     return updated;
   }
 
@@ -313,17 +337,22 @@ export class DepartmentService {
         : await apiClient.patch<{ data: Record<string, any> }>(`/setup/departments/${id}`, { isActive: true });
     const updated = toDepartment(res.data.data);
     cachedDepartments = cachedDepartments.map((d) => (d.id === id ? updated : d));
+    queryClient.setQueryData(queryKeys.departments.all(), cachedDepartments);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.departments.all() });
     return updated;
   }
 
   /** `DELETE /setup/departments/:id` */
   static async deleteDepartment(id: string, existingDepartments?: Department[]): Promise<void> {
-    const dept = (existingDepartments || cachedDepartments).find((d) => d.id === id);
+    const currentList = DepartmentService.getLiveList();
+    const dept = (existingDepartments || currentList).find((d) => d.id === id);
     if (dept && isProtectedCoreDepartment(dept)) {
       throw new Error(`Core hospital care department "${dept.name}" (${dept.code}) is protected by the hospital system and cannot be deleted.`);
     }
     await apiClient.delete(`/setup/departments/${id}`);
     cachedDepartments = cachedDepartments.filter((d) => d.id !== id);
+    queryClient.setQueryData(queryKeys.departments.all(), cachedDepartments);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.departments.all() });
   }
 
   /** Persists one already-validated import row against the real backend. */
@@ -395,7 +424,7 @@ export class DepartmentService {
         row['Status (Active/Inactive)'] || row['Status'] || row.status || 'Active'
       ).trim();
 
-      // Department Code is optional — if omitted, auto-generate a readable code
+      // Department Code is optional â€” if omitted, auto-generate a readable code
       let deptCode = rawCode;
       if (deptCode) {
         const codeRegex = /^[A-Z0-9-]+$/;
@@ -443,7 +472,7 @@ export class DepartmentService {
 
       let resolvedHeadUserId = '';
       let resolvedHeadName = 'Not Assigned';
-      if (rawHead && rawHead.toLowerCase() !== 'not assigned' && rawHead !== '—') {
+      if (rawHead && rawHead.toLowerCase() !== 'not assigned' && rawHead !== 'â€”') {
         const foundHead = headOptions.find(
           (h) => h.userId.toLowerCase() === rawHead.toLowerCase() || h.name.toLowerCase() === rawHead.toLowerCase()
         );
@@ -573,3 +602,8 @@ export class DepartmentService {
     URL.revokeObjectURL(url);
   }
 }
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedDepartments = [];
+});

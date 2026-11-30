@@ -134,7 +134,8 @@ export const MainCashFundView: React.FC = () => {
             </button>
           </div>
         }
-        fetchReport={async (range: { preset: ReportDatePreset; fromDate?: string; toDate?: string }) => {
+        queryScope={filters}
+      fetchReport={async (range: { preset: ReportDatePreset; fromDate?: string; toDate?: string }) => {
           const [summary, ledger] = await Promise.all([
             fetchMainFundSummary(),
             fetchMainFundEntries(range, (filters.type as MainFundEntryType) || undefined),

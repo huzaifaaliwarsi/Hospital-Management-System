@@ -1,4 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import { stockItemsOptions } from '../../services/inventoryApiService';
+import { inventoryReportOptions } from '../../services/inventoryReportsApiService';
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '../../queryClient';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   Package,
   Truck,
@@ -25,54 +29,33 @@ export const InventoryDashboard: React.FC = () => {
   const { navigate } = useRouter();
   const { currentUser } = useAuth();
 
-  const [loading, setLoading] = useState(true);
-  const [items, setItems] = useState<BackendStockItem[]>([]);
-  const [purchases, setPurchases] = useState<any[]>([]);
-  const [departmentIssues, setDepartmentIssues] = useState<any[]>([]);
-  const [summaryData, setSummaryData] = useState<{
-    totalItems: number;
-    totalStockValue: number;
-    lowStockCount: number;
-    outOfStockCount: number;
-    purchasesInRangeAmount: number;
-    issuesInRangeCount: number;
-    supplierPayable: number;
-  }>({
-    totalItems: 0,
-    totalStockValue: 0,
-    lowStockCount: 0,
-    outOfStockCount: 0,
-    purchasesInRangeAmount: 0,
-    issuesInRangeCount: 0,
-    supplierPayable: 0,
-  });
-
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const [itemsRes, summaryRes, purchasesRes, deptRes] = await Promise.all([
-        inventoryApiService.getStockItems().catch(() => []),
-        inventoryReportsApiService.getSummary({ preset: 'all' }).catch(() => null),
-        inventoryReportsApiService.getPurchases({ preset: 'all' }).catch(() => ({ rows: [] })),
-        inventoryReportsApiService.getDepartmentIssueReturn({ preset: 'all' }).catch(() => ({ rows: [] })),
-      ]);
-
+  const stockQuery = useQuery(stockItemsOptions());
+  const summaryQuery = useQuery(inventoryReportOptions('summary', { preset: 'all' }));
+  const purchasesQuery = useQuery(inventoryReportOptions('purchases', { preset: 'all' }));
+  const issuesQuery = useQuery(inventoryReportOptions('department-issue-return', { preset: 'all' }));
+  const inventoryData = useMemo(() => {
+    const itemsRes = stockQuery.data;
+    const summaryRes = summaryQuery.data;
+    const purchasesRes = purchasesQuery.data;
+    const deptRes = issuesQuery.data;
+    if (!itemsRes || !summaryRes || !purchasesRes || !deptRes) return undefined;
       const loadedItems: BackendStockItem[] = Array.isArray(itemsRes) ? itemsRes : [];
-      setItems(loadedItems);
+
 
       const loadedPurchases = purchasesRes?.rows || [];
-      setPurchases(loadedPurchases);
+
 
       const loadedIssues = deptRes?.rows || [];
-      setDepartmentIssues(loadedIssues);
+
 
       const lowCount = loadedItems.filter(
         (i) => Number(i.currentStock) <= Number(i.reorderLevel) && Number(i.currentStock) > 0
       ).length;
       const outCount = loadedItems.filter((i) => Number(i.currentStock) <= 0).length;
 
+      let summaryData;
       if (summaryRes) {
-        setSummaryData({
+        summaryData = {
           totalItems: summaryRes.totalItems || loadedItems.length,
           totalStockValue: Number(summaryRes.totalStockValue || 0),
           lowStockCount: summaryRes.lowStockCount ?? lowCount,
@@ -80,9 +63,9 @@ export const InventoryDashboard: React.FC = () => {
           purchasesInRangeAmount: Number(summaryRes.purchasesInRangeAmount || 0),
           issuesInRangeCount: summaryRes.issuesInRangeCount || loadedIssues.length,
           supplierPayable: Number(summaryRes.supplierPayable || 0),
-        });
+        };
       } else {
-        setSummaryData({
+        summaryData = {
           totalItems: loadedItems.length,
           totalStockValue: 0,
           lowStockCount: lowCount,
@@ -90,16 +73,17 @@ export const InventoryDashboard: React.FC = () => {
           purchasesInRangeAmount: loadedPurchases.reduce((s: number, p: any) => s + Number(p.totalAmount || 0), 0),
           issuesInRangeCount: loadedIssues.length,
           supplierPayable: 0,
-        });
+        };
       }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
+      return { items: loadedItems, purchases: loadedPurchases, departmentIssues: loadedIssues, summaryData };
+  }, [stockQuery.data, summaryQuery.data, purchasesQuery.data, issuesQuery.data]);
+  const loading = [stockQuery, summaryQuery, purchasesQuery, issuesQuery].some(q => q.isPending);
+  const loadError = [stockQuery, summaryQuery, purchasesQuery, issuesQuery].find(q => q.error)?.error;
+  const items = inventoryData?.items || [];
+  const purchases = inventoryData?.purchases || [];
+  const departmentIssues = inventoryData?.departmentIssues || [];
+  const summaryData = inventoryData?.summaryData || { totalItems: 0, totalStockValue: 0, lowStockCount: 0, outOfStockCount: 0, purchasesInRangeAmount: 0, issuesInRangeCount: 0, supplierPayable: 0 };
+  const loadData = async () => { await Promise.all([stockQuery.refetch(), summaryQuery.refetch(), purchasesQuery.refetch(), issuesQuery.refetch()]); };
 
   const criticalItems = items
     .filter((i) => Number(i.currentStock) <= Number(i.reorderLevel))
@@ -107,6 +91,7 @@ export const InventoryDashboard: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      {loadError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{loadError.message}</div>}
       {/* 1. Header Toolbar */}
       <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">

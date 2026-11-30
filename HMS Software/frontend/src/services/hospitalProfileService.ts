@@ -1,13 +1,15 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
 import { HospitalProfile, DEFAULT_HOSPITAL_PROFILE, INITIAL_WORKING_HOURS } from '../types/hospital';
 import { formatDisplayDate } from '../utils/dateConstants';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '../queryClient';
 
 /**
  * Live Hospital Profile service — every field is fetched from and
  * persisted to `GET/PUT /api/v1/setup/hospital-profile` (backed by the
- * `hospital_profile` table). No localStorage, no fabricated values:
- * `DEFAULT_HOSPITAL_PROFILE` here is used only to fill genuinely
- * unconfigured fields the backend has not returned yet.
+ * `hospital_profile` table). Backed by TanStack Query for instant
+ * deduplication, caching, and synchronized updates across all portals.
  */
 
 function formatServerTimestamp(iso?: string | Date | null): string {
@@ -37,14 +39,15 @@ function toHospitalProfile(raw: Record<string, unknown>): HospitalProfile {
   } as HospitalProfile;
 }
 
-import { useState, useEffect } from 'react';
+// In-memory cache fallback for legacy/print utilities that cannot await
+let cachedProfile: HospitalProfile = DEFAULT_HOSPITAL_PROFILE;
 
 type ProfileListener = (profile: HospitalProfile) => void;
 const listeners = new Set<ProfileListener>();
 
 export function subscribeHospitalProfile(fn: ProfileListener): () => void {
   listeners.add(fn);
-  fn(cachedProfile);
+  fn(getHospitalProfile());
   return () => {
     listeners.delete(fn);
   };
@@ -60,48 +63,52 @@ function notifyProfileSubscribers(profile: HospitalProfile) {
   });
 }
 
-/** React hook that subscribes to live hospital profile and logo changes across the whole app */
-export function useHospitalProfile(): HospitalProfile {
-  const [profile, setProfile] = useState<HospitalProfile>(() => getHospitalProfile());
-  useEffect(() => {
-    return subscribeHospitalProfile(setProfile);
-  }, []);
+/**
+ * Low-level query function that performs the network GET with AbortSignal
+ */
+async function fetchHospitalProfileFn(signal?: AbortSignal): Promise<HospitalProfile> {
+  const res = await apiClient.get<{ data: Record<string, unknown> }>('/setup/hospital-profile', { signal });
+  const profile = toHospitalProfile(res.data.data);
+  cachedProfile = profile;
+  notifyProfileSubscribers(profile);
   return profile;
 }
 
-// In-memory cache (never localStorage) for the many print/export helpers
-// that need a synchronous "current hospital letterhead" read. Always
-// populated from a real backend response — `primeHospitalProfileCache()`
-// should be called once at app startup (see `AuthContext`); until that
-// resolves, synchronous readers legitimately see the "Not configured"
-// defaults as a loading state, not fabricated data.
-let cachedProfile: HospitalProfile = DEFAULT_HOSPITAL_PROFILE;
-
+/**
+ * Fetches the authenticated hospital profile through the centralized QueryClient.
+ * Deduplicates concurrent calls and caches results.
+ */
 export async function fetchHospitalProfile(): Promise<HospitalProfile> {
-  const res = await apiClient.get<{ data: Record<string, unknown> }>('/setup/hospital-profile');
-  cachedProfile = toHospitalProfile(res.data.data);
-  notifyProfileSubscribers(cachedProfile);
-  return cachedProfile;
+  return queryClient.fetchQuery({
+    queryKey: queryKeys.hospitalProfile(),
+    queryFn: ({ signal }) => fetchHospitalProfileFn(signal),
+    staleTime: 10 * 60 * 1000, // 10 minutes freshness
+  });
 }
 
-export async function fetchPublicHospitalProfile(): Promise<HospitalProfile> {
-  try {
-    const res = await apiClient.get<{ data: Record<string, unknown> }>('/public/hospital-profile');
-    if (res.data?.data) {
-      cachedProfile = {
-        ...cachedProfile,
-        name: (res.data.data.name as string) || cachedProfile.name,
-        shortName: (res.data.data.shortName as string) || cachedProfile.shortName,
-        logo: (res.data.data.logo as string | null) ?? cachedProfile.logo,
-        primaryPhone: (res.data.data.primaryPhone as string) || cachedProfile.primaryPhone,
-        addressLine1: (res.data.data.address as string) || cachedProfile.addressLine1,
-      };
-      notifyProfileSubscribers(cachedProfile);
-    }
-  } catch {
-    // Keep cached
-  }
-  return cachedProfile;
+/** React hook that subscribes to live hospital profile and logo changes across the whole app */
+export function useHospitalProfile(): HospitalProfile {
+  const { data } = useQuery({
+    queryKey: queryKeys.hospitalProfile(),
+    queryFn: ({ signal }) => fetchHospitalProfileFn(signal),
+    staleTime: 10 * 60 * 1000,
+  });
+  return data || cachedProfile;
+}
+
+export const publicHospitalProfileOptions = () => ({
+  queryKey: queryKeys.publicHospitalProfile(),
+  staleTime: 10 * 60 * 1000,
+  queryFn: async ({ signal }: { signal: AbortSignal }): Promise<HospitalProfile> => {
+    const res = await apiClient.get<{ data: Record<string, unknown> }>('/public/hospital-profile', { signal });
+    return toHospitalProfile({ ...res.data.data, addressLine1: res.data.data.address });
+  },
+});
+export function fetchPublicHospitalProfile(): Promise<HospitalProfile> {
+  return queryClient.fetchQuery(publicHospitalProfileOptions());
+}
+export function usePublicHospitalProfile(): HospitalProfile {
+  return useQuery(publicHospitalProfileOptions()).data || DEFAULT_HOSPITAL_PROFILE;
 }
 
 export async function saveHospitalProfile(profile: HospitalProfile): Promise<HospitalProfile> {
@@ -112,9 +119,12 @@ export async function saveHospitalProfile(profile: HospitalProfile): Promise<Hos
     logo: profile.logo,
     logoUrl: profile.logo,
   });
-  cachedProfile = toHospitalProfile(res.data.data);
-  notifyProfileSubscribers(cachedProfile);
-  return cachedProfile;
+  const updated = toHospitalProfile(res.data.data);
+  cachedProfile = updated;
+  queryClient.setQueryData(queryKeys.hospitalProfile(), updated);
+  notifyProfileSubscribers(updated);
+  queryClient.invalidateQueries({ queryKey: queryKeys.hospitalProfile() }).catch(() => {});
+  return updated;
 }
 
 /** Direct one-shot helper to update or clear the hospital logo */
@@ -136,11 +146,12 @@ export async function primeHospitalProfileCache(): Promise<void> {
 
 /**
  * Synchronous read of the last-fetched hospital profile, for print/export
- * utilities that cannot await. Always sourced from the real backend via
- * the cache above — never a mock/localStorage value.
+ * utilities that cannot await. Always sourced from TanStack Query memory cache
+ * or local cachedProfile fallback — never a mock or localStorage value.
  */
 export function getHospitalProfile(): HospitalProfile {
-  return cachedProfile;
+  const fromQuery = queryClient.getQueryData<HospitalProfile>(queryKeys.hospitalProfile());
+  return fromQuery || cachedProfile;
 }
 
 /**
@@ -169,3 +180,8 @@ export function getProfileFieldValue(val?: string | null): string {
   }
   return 'Not configured';
 }
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedProfile = DEFAULT_HOSPITAL_PROFILE;
+});

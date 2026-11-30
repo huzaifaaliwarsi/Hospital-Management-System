@@ -20,7 +20,7 @@ import {
 import { StaffUserService, fetchStaffUsers, StaffWizardChanges } from '../../../services/staffUserService';
 import { DepartmentService, fetchDepartments } from '../../../services/departmentService';
 import { ServiceRatesService, fetchServices } from '../../../services/serviceRatesService';
-import { fetchShifts } from '../../../services/shiftService';
+import { ShiftService, fetchShifts } from '../../../services/shiftService';
 import { Department } from '../../../types/department';
 import { HospitalService } from '../../../types/serviceRates';
 import { Shift } from '../../../types/shift';
@@ -54,10 +54,10 @@ const DEFAULT_FILTERS: StaffUserFilterState = {
 export const SuperAdminStaffUsersView: React.FC = () => {
   const { currentUser } = useAuth();
   const { success: toastSuccess, error: toastError } = useToast();
-  const [staffList, setStaffList] = useState<StaffUser[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [services, setServices] = useState<HospitalService[]>([]);
-  const [shifts, setShifts] = useState<Shift[]>([]);
+  const [staffList, setStaffList] = useState<StaffUser[]>(() => StaffUserService.getStaffUsers());
+  const [departments, setDepartments] = useState<Department[]>(() => DepartmentService.getDepartments());
+  const [services, setServices] = useState<HospitalService[]>(() => ServiceRatesService.getServices());
+  const [shifts, setShifts] = useState<Shift[]>(() => ShiftService.loadShifts());
   const [filters, setFilters] = useState<StaffUserFilterState>(DEFAULT_FILTERS);
 
   // Modals state
@@ -82,12 +82,14 @@ export const SuperAdminStaffUsersView: React.FC = () => {
     type === 'success' ? toastSuccess(text) : toastError(text);
   };
 
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState<boolean>(() => StaffUserService.getStaffUsers().length === 0);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Load staff and departments
   const refreshData = async () => {
-    setIsLoading(true);
+    if (StaffUserService.getStaffUsers().length === 0) {
+      setIsLoading(true);
+    }
     setLoadError(null);
     try {
       const [list, depts, svcs, shiftRows] = await Promise.all([

@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { fetchWardHierarchyOptions } from '../../services/wardsRoomsBedsService';
 import { TransferLocationFields } from './TransferLocationFields';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Loader2, BedDouble, ArrowLeftRight, CheckCircle2 } from 'lucide-react';
@@ -30,10 +32,8 @@ export const CheckInAdmissionModal: React.FC<CheckInAdmissionModalProps> = ({ ad
 
   // The shared bed cache is primed once, fire-and-forget, at login — re-fetch here so this
   // modal always reflects the DB's current bed state instead of a possibly-empty/stale snapshot.
-  const [allBeds, setAllBeds] = useState<Bed[]>(WardsRoomsBedsService.getBeds());
-  useEffect(() => {
-    fetchWardHierarchy().then(({ beds }) => setAllBeds(beds)).catch(() => {});
-  }, []);
+  const bedQuery = useQuery({ ...fetchWardHierarchyOptions(), staleTime: 0, refetchInterval: 5000, refetchOnWindowFocus: 'always' });
+  const allBeds = bedQuery.data?.beds || [];
 
   useEffect(() => {
     if (admission.bedId && !bedId) {
@@ -96,6 +96,8 @@ export const CheckInAdmissionModal: React.FC<CheckInAdmissionModalProps> = ({ ad
     setIsSaving(true);
     setError(null);
     try {
+      await bedQuery.refetch({ throwOnError: true });
+      // Availability shown here is advisory; the POST atomically validates allocation.
       await checkInAdmission(admission.id, { bedId, notes: notes.trim() || undefined, transferReason: transferReason.trim() || undefined });
       toast.success(`${admission.patientName} checked in.`);
       onCheckedIn();

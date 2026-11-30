@@ -90,20 +90,23 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       return;
     }
 
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       setIsSearchingPatients(true);
       try {
-        const results = await searchPanelPatients(trimmed);
+        const results = await searchPanelPatients(trimmed, undefined, controller.signal);
+        if (controller.signal.aborted) return;
         setPatientResults(results.slice(0, 6));
       } catch (err) {
+        if (controller.signal.aborted) return;
         console.warn('Patient search error:', err);
         setPatientResults([]);
       } finally {
-        setIsSearchingPatients(false);
+        if (!controller.signal.aborted) setIsSearchingPatients(false);
       }
     }, 250);
 
-    return () => clearTimeout(timer);
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [query]);
 
   const activePortalConfig = PORTAL_CONFIGS[activePortal] || PORTAL_CONFIGS['front-desk'];

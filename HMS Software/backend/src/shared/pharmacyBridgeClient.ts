@@ -271,4 +271,27 @@ export const pharmacyBridgeClient = {
     }
     throw lastError;
   },
+
+  async checkConnectivity(): Promise<{ connected: boolean; latencyMs?: number; error?: string }> {
+    const urlsToTry = getPharmacyBaseUrls();
+    const start = Date.now();
+    for (const baseUrl of urlsToTry) {
+      try {
+        const url = `${baseUrl}/health`;
+        const res = await fetch(url, {
+          method: 'GET',
+          signal: AbortSignal.timeout(3000),
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+        if (res.ok) {
+          return { connected: true, latencyMs: Date.now() - start };
+        }
+      } catch (err: any) {
+        // try next configured URL
+      }
+    }
+    return { connected: false, error: 'Pharmacy service unreachable' };
+  },
 };

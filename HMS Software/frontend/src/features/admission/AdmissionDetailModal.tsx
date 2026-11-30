@@ -1,3 +1,7 @@
+import { useQuery } from '@tanstack/react-query';
+import { fetchAdmissionDetailOptions } from '../../services/admissionService';
+import { fetchAdmissionLedgerOptions } from '../../services/admissionBillingService';
+import { scopedKey } from '../../sessionScope';
 import { ServiceSourcePicker } from '../../components/forms/ServiceSourcePicker';
 import { selectionFromSource } from '../../utils/serviceSelection';
 import { AdmissionLedgerButton } from './AdmissionLedgerButton';
@@ -32,7 +36,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../../components/common/Modal';
 import { PanelBadge } from '../../components/common/PanelBadge';
-import { Select, NumberInput, TextInput, Textarea, Toggle, ServiceChecklist } from '../../components/forms/FormControls';
+import { Select, SearchableSelect, NumberInput, TextInput, Textarea, Toggle, ServiceChecklist } from '../../components/forms/FormControls';
 import { formatPKR } from '../../utils/formatters';
 import { useToast } from '../../context/ToastContext';
 import { DepartmentService, fetchDepartments } from '../../services/departmentService';
@@ -43,6 +47,7 @@ import { ServiceRatesService, fetchServices } from '../../services/serviceRatesS
 import { HospitalService } from '../../types/serviceRates';
 import { TransferLocationFields } from './TransferLocationFields';
 import { pharmacyApiService, BackendMedicine } from '../../services/pharmacyApiService';
+import { queryClient, queryKeys } from '../../queryClient';
 import {
   fetchAdmissionDetail,
   checkInAdmission,
@@ -102,10 +107,12 @@ interface AdmissionDetailModalProps {
 export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admissionId, initialTab = 'overview', onClose, onChanged }) => {
   const toast = useToast();
   const [tab, setTab] = useState<Tab>(initialTab);
-  const [detail, setDetail] = useState<AdmissionDetail | null>(null);
-  const [ledgerSummary, setLedgerSummary] = useState<AdmissionLedger['summary'] | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const detailQuery = useQuery({ ...fetchAdmissionDetailOptions(admissionId), refetchInterval: 5000, refetchOnWindowFocus: 'always' });
+  const ledgerQuery = useQuery({ ...fetchAdmissionLedgerOptions(admissionId, true), refetchInterval: 5000, refetchOnWindowFocus: 'always' });
+  const detail = detailQuery.data || null;
+  const ledgerSummary = ledgerQuery.data?.summary || null;
+  const isLoading = detailQuery.isPending || ledgerQuery.isPending;
+  const loadError = detailQuery.error?.message || ledgerQuery.error?.message || null;
   const [isSaving, setIsSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isServicesModalOpen, setIsServicesModalOpen] = useState(false);
@@ -138,52 +145,11 @@ export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admi
     return selectionFromSource(selectedDeptFilter).providerType === 'OUTSOURCED' || selectedDeptObj?.fulfillmentOwnership === 'Outsourced';
   }, [selectedDeptFilter, selectedDeptObj, allDepartments]);
 
-  const load = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      const [admission, ledger] = await Promise.all([fetchAdmissionDetail(admissionId), fetchAdmissionLedger(admissionId, true)]);
-      setDetail(admission);
-      setLedgerSummary(ledger.summary);
-    } catch (err: any) {
-      setLoadError(err?.message || 'Failed to load admission.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [admissionId]);
-
-  useEffect(() => {
-    let disposed = false;
-    let refreshing = false;
-    const syncPharmacy = async () => {
-      if (document.hidden || refreshing) return;
-      refreshing = true;
-      try {
-        const [admission, ledger] = await Promise.all([fetchAdmissionDetail(admissionId), fetchAdmissionLedger(admissionId, true)]);
-        if (!disposed) {
-          setDetail(previous => previous ? { ...previous, pharmacyRequests: admission.pharmacyRequests } : previous);
-          setLedgerSummary(ledger.summary);
-        }
-      } catch {
-        // Retain the last successful view; the regular refresh surfaces errors.
-      } finally {
-        refreshing = false;
-      }
-    };
-    const timer = window.setInterval(syncPharmacy, 5000);
-    window.addEventListener('focus', syncPharmacy);
-    return () => { disposed = true; window.clearInterval(timer); window.removeEventListener('focus', syncPharmacy); };
-  }, [admissionId]);
+  const load = async () => { await Promise.all([detailQuery.refetch(), ledgerQuery.refetch()]); };
 
   const refresh = async (message: string) => {
     toast.success(message);
     setActionError(null);
-    await load();
     onChanged?.();
   };
 
@@ -407,7 +373,6 @@ export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admi
       if (created.status === 'AUTHORIZATION_REQUIRED') {
         toast.success('Pharmacy request created.');
         setActionError(null);
-        await load();
         onChanged?.();
         setHighCostTarget(created);
       } else {
@@ -1404,27 +1369,28 @@ export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admi
                         <div key={idx} className="space-y-2 p-3 bg-slate-50/60 border border-slate-200/80 rounded-xl">
                           <div className="flex flex-col sm:flex-row sm:items-start gap-2.5">
                             <div className="flex-1">
-                              <Select
+                              <SearchableSelect
                                 label={idx === 0 ? 'Select Medicine from Pharmacy Stock' : undefined}
-                                placeholder="Choose medicine from pharmacy…"
+                                placeholder="Search & choose medicine from pharmacy…"
                                 options={medicines.map((m) => {
                                   const packNames = (m.packagingLevels || []).map((p) => p.unit?.name).filter(Boolean);
                                   const packInfo = packNames.length > 0 ? ` • ${packNames.join('/')}` : '';
+                                  const generic = m.genericName ? ` [${m.genericName}]` : '';
                                   return {
-                                    label: `${m.name}${m.code ? ` (${m.code})` : ''} — Stock: ${m.currentStock} ${m.unit || ''} (Rs. ${m.saleRate}${packInfo})`,
+                                    label: `${m.name}${generic}${m.code ? ` (${m.code})` : ''} — Stock: ${m.currentStock} ${m.unit || ''} (Rs. ${m.saleRate}${packInfo})`,
                                     value: m.id,
                                   };
                                 })}
                                 value={line.medicineId}
-                                onChange={(e) => {
-                                  const chosenMed = medicines.find((m) => m.id === e.target.value);
+                                onChange={(val) => {
+                                  const chosenMed = medicines.find((m) => m.id === val);
                                   const units = getAvailableUnitsForMedicine(chosenMed);
                                   const defaultUnit = units[0]?.value || chosenMed?.unit || 'Unit';
                                   const defaultConv = units[0]?.conversionToBase ?? 1;
                                   const defaultOverride = units[0]?.overrideSaleRate ?? null;
                                   const next = [...pharmLines];
                                   next[idx] = {
-                                    medicineId: e.target.value,
+                                    medicineId: val,
                                     requestedQuantity: next[idx]?.requestedQuantity || 1,
                                     unit: defaultUnit,
                                     conversionToBase: defaultConv,
@@ -2017,7 +1983,6 @@ export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admi
           onClose={() => setIsClinicalDischargeOpen(false)}
           onDischarged={async () => {
             setIsClinicalDischargeOpen(false);
-            await load();
             onChanged?.();
           }}
         />
@@ -2030,7 +1995,6 @@ export const AdmissionDetailModal: React.FC<AdmissionDetailModalProps> = ({ admi
           onClose={() => setHighCostTarget(null)}
           onResolved={async () => {
             setHighCostTarget(null);
-            await load();
             onChanged?.();
           }}
         />

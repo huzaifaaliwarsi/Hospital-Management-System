@@ -188,7 +188,8 @@ export const FinanceControlAccountSettlementsView: React.FC = () => {
         filenamePrefix="Account_Settlements"
         compact
         allTimeOption
-        fetchReport={async (range) => {
+        queryScope={filters}
+      fetchReport={async (range) => {
           const result = await fetchAllSettlements(
             { preset: range.preset as DatePreset, fromDate: range.fromDate, toDate: range.toDate },
             {

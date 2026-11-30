@@ -39,45 +39,27 @@ export const PanelPatientSearchSection: React.FC<PanelPatientSearchSectionProps>
   const [error, setError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Live search debounce effect - triggers on every keystroke
   useEffect(() => {
+    const controller = new AbortController();
     const trimmed = query.trim();
-
-    if (!trimmed) {
-      if (autoLoadRecent && !selectedPatient) {
-        setIsSearching(true);
-        searchPatientsUnified('', mode, panelIdFilter)
-          .then((res) => {
-            setResults(res);
-            setIsOpen(true);
-          })
-          .catch(() => {})
-          .finally(() => setIsSearching(false));
-      } else {
-        setResults([]);
-        setIsOpen(false);
-      }
-      return;
+    if (!trimmed && (!autoLoadRecent || selectedPatient)) {
+      setResults([]); setIsOpen(false); setIsSearching(false);
+      return () => controller.abort();
     }
-
-    setIsSearching(true);
-    setError(null);
-
-    const debounceTimer = setTimeout(async () => {
+    setIsSearching(true); setError(null);
+    const timer = setTimeout(async () => {
       try {
-        const res = await searchPatientsUnified(trimmed, mode, panelIdFilter);
-        setResults(res);
-        setIsOpen(true);
+        const res = await searchPatientsUnified(trimmed, mode, panelIdFilter, controller.signal);
+        if (controller.signal.aborted) return;
+        setResults(res); setIsOpen(true);
       } catch (err: any) {
-        setError(err?.message || 'Unable to fetch patients.');
-        setResults([]);
+        if (!controller.signal.aborted) { setError(err?.message || 'Unable to fetch patients.'); setResults([]); }
       } finally {
-        setIsSearching(false);
+        if (!controller.signal.aborted) setIsSearching(false);
       }
-    }, 180);
-
-    return () => clearTimeout(debounceTimer);
-  }, [query, panelIdFilter, autoLoadRecent, selectedPatient]);
+    }, trimmed ? 180 : 0);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [query, mode, panelIdFilter, autoLoadRecent, selectedPatient]);
 
   // Close dropdown on outside click
   useEffect(() => {

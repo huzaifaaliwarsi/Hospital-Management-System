@@ -336,17 +336,25 @@ export const NewAdmissionView: React.FC = () => {
     }, 60);
   };
 
+  const panelSearchController = React.useRef<AbortController | null>(null);
+  useEffect(() => () => panelSearchController.current?.abort(), [panelSearchQuery]);
   const handleSearchPanelPatients = async () => {
     if (!panelSearchQuery.trim()) return;
+    panelSearchController.current?.abort();
+    const controller = new AbortController();
+    panelSearchController.current = controller;
     setIsSearchingPanel(true);
     setPanelSearchError(null);
     try {
-      setPanelSearchResults(await searchPanelPatients(panelSearchQuery));
+      const results = await searchPanelPatients(panelSearchQuery, undefined, controller.signal);
+      if (controller.signal.aborted) return;
+      setPanelSearchResults(results);
       setHasSearchedPanel(true);
     } catch (err: any) {
+      if (controller.signal.aborted) return;
       setPanelSearchError(err?.message || 'Failed to search the Panel Patient Registry.');
     } finally {
-      setIsSearchingPanel(false);
+      if (!controller.signal.aborted) setIsSearchingPanel(false);
     }
   };
 

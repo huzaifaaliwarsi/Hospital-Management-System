@@ -62,6 +62,7 @@ export const AdmissionSummaryView: React.FC<{ title?: string; subtitle?: string 
       icon={LineChart}
       filenamePrefix="Admission_Summary"
       compact
+      queryScope={filters}
       fetchReport={(range) => fetchAdmissionSummary(range, filters)}
       onResetExtraFilters={reset}
       extraFilters={
@@ -107,7 +108,8 @@ export const CensusBedReportView: React.FC = () => {
       icon={Bed}
       filenamePrefix="Inpatient_Census_Beds"
       noDateFilter
-      fetchReport={() => fetchCensusBeds(filters)}
+      queryScope={filters}
+      fetchReport={({ signal }) => fetchCensusBeds(filters, signal)}
       onResetExtraFilters={reset}
       noTotalColumns={['Hospital Due']}
       extraFilters={
@@ -160,6 +162,7 @@ export const TransferLosReportView: React.FC = () => {
       subtitle="Ward/room/bed transfer history with admit/discharge times and length of stay (days)."
       icon={ArrowLeftRight}
       filenamePrefix="Transfer_Length_Of_Stay"
+      queryScope={filters}
       fetchReport={(range) => fetchTransferLos(range, filters)}
       onResetExtraFilters={reset}
       noTotalColumns={['LOS (days)']}
@@ -204,7 +207,8 @@ export const HospitalBillStatusReportView: React.FC = () => {
         subtitle="Hospital charges, payments collected by Billing, outstanding and latest receipt — read-only. Pharmacy bill is separate."
         icon={Receipt}
         filenamePrefix="Hospital_Bill_Payment_Status"
-        fetchReport={(range) => fetchHospitalBillStatus(range, filters)}
+        queryScope={filters}
+      fetchReport={(range) => fetchHospitalBillStatus(range, filters)}
         onResetExtraFilters={reset}
         extraFilters={
           <>
@@ -261,6 +265,7 @@ export const PharmacyRequestFulfillmentView: React.FC = () => {
       subtitle="Medicines requested for inpatients: requested vs dispensed, Pharmacy invoice/clearance and high-cost approval."
       icon={Pill}
       filenamePrefix="Pharmacy_Request_Fulfillment"
+      queryScope={filters}
       fetchReport={(range) => fetchPharmacyRequestFulfillment(range, filters)}
       onResetExtraFilters={reset}
       extraFilters={

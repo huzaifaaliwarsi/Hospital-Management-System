@@ -1,7 +1,9 @@
+import { scopedKey } from '../sessionScope';
 import apiClient from './apiClient';
 import { toErrorMessage } from '../utils/apiErrors';
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/formatters';
 import type { ReportDatePreset } from '../components/reports/GenericReportView';
+import { queryClient, queryKeys } from '../queryClient';
 
 /**
  * Expense Management — `/api/v1/expenses` (`hms-backend/src/modules/expenses`).
@@ -132,10 +134,20 @@ export async function fetchExpenses(
   return { periodLabel: d.period.label, rows: d.rows.map(toRecord) };
 }
 
-export const createExpense = async (input: ExpenseInput) => toRecord(await call<any>(() => apiClient.post('/expenses', input)));
+export const createExpense = async (input: ExpenseInput) => {
+  const result = toRecord(await call<any>(() => apiClient.post('/expenses', input)));
 
-export const updateExpense = async (id: string, input: ExpenseInput) =>
-  toRecord(await call<any>(() => apiClient.put(`/expenses/${id}`, input)));
+  return result;
+};
 
-export const voidExpense = async (id: string, reason: string) =>
-  toRecord(await call<any>(() => apiClient.post(`/expenses/${id}/void`, { reason })));
+export const updateExpense = async (id: string, input: ExpenseInput) => {
+  const result = toRecord(await call<any>(() => apiClient.put(`/expenses/${id}`, input)));
+
+  return result;
+};
+
+export const voidExpense = async (id: string, reason: string) => {
+  const result = toRecord(await call<any>(() => apiClient.post(`/expenses/${id}/void`, { reason })));
+
+  return result;
+};

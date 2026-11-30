@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { dashboardOptions } from '../../services/dashboardService';
 import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import {
   Users,
@@ -43,26 +45,11 @@ export const AdminDashboard: React.FC = () => {
   const { currentUser } = useAuth();
 
   const [selectedPreset, setSelectedPreset] = useState<DateFilterPreset>('today');
-  const [data, setData] = useState<ResolvedDashboardState | null>(() => dashboardService.getCachedDashboard());
-  const [isLoading, setIsLoading] = useState<boolean>(!dashboardService.getCachedDashboard());
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  const loadDashboard = useCallback(async (preset: DateFilterPreset = 'today') => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      const result = await dashboardService.fetchSuperAdminDashboard(preset);
-      setData(result);
-    } catch (err: any) {
-      setLoadError(err?.message || 'Failed to load live dashboard data from server.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadDashboard(selectedPreset);
-  }, [loadDashboard, selectedPreset]);
+  const dashboardQuery = useQuery(dashboardOptions(selectedPreset));
+  const data = dashboardQuery.data;
+  const isLoading = dashboardQuery.isPending;
+  const loadError = dashboardQuery.error?.message || null;
+  const loadDashboard = async (_preset?: DateFilterPreset) => { await dashboardQuery.refetch(); };
 
   const infrastructure = data?.infrastructure;
   const bedMetrics = data?.bedMetrics;

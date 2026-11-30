@@ -133,7 +133,8 @@ export const BillingCollectionReport: React.FC = () => {
         icon={Receipt}
         filenamePrefix="Billing_Collection"
         compact
-        fetchReport={(range) => fetchBillingCollection(range, filters)}
+        queryScope={filters}
+      fetchReport={(range) => fetchBillingCollection(range, filters)}
         onResetExtraFilters={reset}
         extraFilters={
           <>
@@ -185,7 +186,8 @@ export const OutstandingPanelReport: React.FC = () => {
         icon={AlertCircle}
         filenamePrefix="Outstanding_Panel"
         compact
-        fetchReport={(range) => fetchOutstandingPanel(range, filters)}
+        queryScope={filters}
+      fetchReport={(range) => fetchOutstandingPanel(range, filters)}
         onResetExtraFilters={reset}
         extraFilters={
           <>
@@ -239,6 +241,7 @@ export const ExpenseReport: React.FC = () => {
       icon={TrendingDown}
       filenamePrefix="Detailed_Expense"
       compact
+      queryScope={filters}
       fetchReport={(range) => fetchDetailedExpenses(range, filters)}
       onResetExtraFilters={reset}
       extraFilters={
@@ -282,6 +285,7 @@ export const BalanceSettlementsReport: React.FC = () => {
       icon={FileSpreadsheet}
       filenamePrefix="Balance_Settlements"
       compact
+      queryScope={filters}
       fetchReport={(range) => fetchBalanceSettlements(range, filters)}
       onResetExtraFilters={reset}
       extraFilters={
@@ -336,7 +340,8 @@ export const StaffPayrollCommissionReport: React.FC = () => {
       filenamePrefix="Staff_Payroll_Commission"
       compact
       noDateFilter
-      fetchReport={() => fetchStaffPayrollCommission(filters)}
+      queryScope={filters}
+      fetchReport={({ signal }) => fetchStaffPayrollCommission(filters, signal)}
       onResetExtraFilters={reset}
       extraFilters={
         <>
@@ -392,6 +397,7 @@ export const InventoryPharmacyReport: React.FC = () => {
       icon={Boxes}
       filenamePrefix="Inventory_Pharmacy_Summary"
       compact
+      queryScope={filters}
       fetchReport={(range) => fetchInventoryPharmacy(range, filters)}
       onResetExtraFilters={reset}
       extraFilters={
@@ -452,6 +458,7 @@ export const PharmacyMedicinesReport: React.FC = () => {
       filenamePrefix="Pharmacy_Inpatient_Medicines"
       compact
       noTotalColumns={['Unit Price (PKR)']}
+      queryScope={filters}
       fetchReport={(range) => fetchPharmacyRequestFulfillment(range, filters)}
       onResetExtraFilters={reset}
       extraFilters={

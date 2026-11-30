@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '../../queryClient';
 import { AdmissionLedgerButton } from './AdmissionLedgerButton';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -102,53 +104,20 @@ const STATUS_OPTIONS = [
  * feed backed by `/pharmacy-bridge/requests` database endpoint.
  */
 export const PharmacyRequestsView: React.FC = () => {
-  const [rows, setRows] = useState<PharmacyRequestRow[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [detailId, setDetailId] = useState<string | null>(null);
 
-  const load = async (isManual = false) => {
-    if (isManual) setIsRefreshing(true);
-    else setIsLoading(true);
-    setLoadError(null);
-    try {
-      const raw = await pharmacyApiService.getInpatientRequests(statusFilter || undefined);
-      setRows(raw.map(toRow));
-    } catch (err: any) {
-      setLoadError(err?.message || 'Failed to load pharmacy requests.');
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter]);
-
-  useEffect(() => {
-    let disposed = false;
-    let refreshing = false;
-    const sync = async () => {
-      if (document.hidden || refreshing) return;
-      refreshing = true;
-      try {
-        const raw = await pharmacyApiService.getInpatientRequests(statusFilter || undefined);
-        if (!disposed) setRows(raw.map(toRow));
-      } catch {
-        // Preserve the last successful list; manual refresh reports failures.
-      } finally {
-        refreshing = false;
-      }
-    };
-    const timer = window.setInterval(sync, 5000);
-    window.addEventListener('focus', sync);
-    return () => { disposed = true; window.clearInterval(timer); window.removeEventListener('focus', sync); };
-  }, [statusFilter]);
+  const requests = useQuery({
+    queryKey: queryKeys.pharmacyBridge.requests({ status: statusFilter }),
+    queryFn: async ({ signal }) => (await pharmacyApiService.getInpatientRequests(statusFilter || undefined, undefined, signal)).map(toRow),
+    staleTime: 5000, refetchInterval: 5000, refetchOnWindowFocus: 'always',
+  });
+  const rows = requests.data || [];
+  const isLoading = requests.isPending;
+  const isRefreshing = requests.isFetching && !isLoading;
+  const loadError = requests.error?.message || null;
+  const load = async (_isManual = false) => { await requests.refetch(); };
 
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -394,7 +363,6 @@ export const PharmacyRequestsView: React.FC = () => {
           admissionId={detailId}
           initialTab="pharmacy"
           onClose={() => setDetailId(null)}
-          onChanged={() => load()}
         />
       )}
     </div>

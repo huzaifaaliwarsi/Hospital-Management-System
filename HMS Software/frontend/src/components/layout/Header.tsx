@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '../../queryClient';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Menu,
   Bell,
@@ -20,7 +22,7 @@ import {
 import { User, PortalType } from '../../types';
 import { HOSPITAL_INFO, SOFTWARE_PROVIDER } from '../../constants';
 import { PORTAL_CONFIGS } from '../../constants/portalNavigations';
-import { notificationService, NotificationItem } from '../../services/notificationService';
+import { notificationService, notificationQueryOptions, NotificationItem } from '../../services/notificationService';
 import { useRouter } from '../../context/RouterContext';
 import { useToast } from '../../context/ToastContext';
 import { PortalKey } from '../../types';
@@ -69,6 +71,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [showNotifications, setShowNotifications] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const isFetchingNotificationsRef = useRef(false);
 
   // Reset seen set and notifications when switching portal or user session
   useEffect(() => {
@@ -90,11 +93,11 @@ export const Header: React.FC<HeaderProps> = ({
     return () => clearInterval(timer);
   }, []);
 
-  const loadNotifications = useCallback(async () => {
-    try {
-      const data = await notificationService.getNotifications(activePortal);
-      setNotifications(data);
-
+  const notificationQuery = useQuery(notificationQueryOptions(activePortal, user?.id));
+  useEffect(() => {
+    const data = notificationQuery.data;
+    if (!data) return;
+    setNotifications(data);
       if (initialLoadRef.current) {
         data.forEach((n) => seenNotificationIdsRef.current.add(n.id));
         initialLoadRef.current = false;
@@ -146,28 +149,19 @@ export const Header: React.FC<HeaderProps> = ({
           }
         }
       }
-    } catch (err) {
-      console.warn('Error fetching notifications:', err);
-    }
-  }, [activePortal, toast]);
-
-  useEffect(() => {
-    loadNotifications();
-    const interval = setInterval(loadNotifications, 4000);
-    return () => clearInterval(interval);
-  }, [loadNotifications]);
+  }, [notificationQuery.data, toast]);
 
   const activePortalConfig = PORTAL_CONFIGS[activePortal] || PORTAL_CONFIGS['super-admin'];
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const markAllAsRead = async () => {
-    await notificationService.markAllAsRead(activePortal);
+    if (!await notificationService.markAllAsRead(activePortal)) return;
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
   const handleNotificationClick = async (notif: NotificationItem) => {
     if (!notif.read) {
-      await notificationService.markAsRead(notif.id);
+      if (!await notificationService.markAsRead(notif.id)) return;
       setNotifications((prev) =>
         prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
       );

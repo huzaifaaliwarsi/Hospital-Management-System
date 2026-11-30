@@ -1,6 +1,9 @@
+import { frontdeskApiService } from './frontdeskApiService';
+import { scopedKey } from '../sessionScope';
 import apiClient from './apiClient';
 import { toErrorMessage } from '../utils/apiErrors';
 import { formatDateTimeDDMMYYYY } from '../utils/formatters';
+import { queryClient, queryKeys } from '../queryClient';
 
 /**
  * My Account Settlement — backed by `/api/v1/cash/settlements*`
@@ -67,16 +70,24 @@ function toSettlementRecord(raw: Record<string, any>): SettlementRecord {
 
 export async function fetchEligibleReceivers(): Promise<EligibleReceiver[]> {
   try {
-    const res = await apiClient.get<{ data: EligibleReceiver[] }>('/cash/eligible-receivers');
-    return res.data.data;
+    const cacheKey = scopedKey(['cash', 'eligible-receivers'] as const);
+    return await queryClient.fetchQuery({
+      queryKey: cacheKey, staleTime: 15_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+
+    const res = await apiClient.get<{ data: EligibleReceiver[] }>('/cash/eligible-receivers', { signal });
+        return res.data.data;
+      },
+    });
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
 }
 
-export async function fetchMySettlements(filters?: { preset?: string; fromDate?: string; toDate?: string; status?: string }): Promise<SettlementRecord[]> {
+export async function fetchMySettlements(filters?: { signal?: AbortSignal; preset?: string; fromDate?: string; toDate?: string; status?: string }): Promise<SettlementRecord[]> {
   try {
-    const res = await apiClient.get<{ data: Record<string, any>[] }>('/cash/settlements', { params: filters });
+    const { signal, ...params } = filters || {};
+    const res = await apiClient.get<{ data: Record<string, any>[] }>('/cash/settlements', { params, signal });
     return res.data.data.map(toSettlementRecord);
   } catch (err) {
     throw new Error(toErrorMessage(err));
@@ -91,7 +102,9 @@ export async function submitSettlement(values: {
   receiverUserId?: string;
 }): Promise<SettlementRecord> {
   try {
+    await frontdeskApiService.getCashBalance();
     const res = await apiClient.post<{ data: Record<string, any> }>('/cash/settlements', values);
+
     return toSettlementRecord(res.data.data);
   } catch (err) {
     throw new Error(toErrorMessage(err));

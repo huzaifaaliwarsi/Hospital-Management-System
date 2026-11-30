@@ -1,3 +1,5 @@
+import { queryKeys } from '../queryClient';
+import { liveQueryPolicy } from '../liveQueryPolicy';
 import { apiClient } from './apiClient';
 
 export interface NotificationItem {
@@ -33,10 +35,10 @@ function formatRelativeTime(dateStr: string): string {
 }
 
 export const notificationService = {
-  async getNotifications(portal?: string): Promise<NotificationItem[]> {
+  async getNotifications(portal?: string, signal?: AbortSignal): Promise<NotificationItem[]> {
     try {
       const res = await apiClient.get<{ data: NotificationItem[] }>('/notifications', {
-        params: { portal: portal || undefined },
+        params: { portal: portal || undefined }, signal,
       });
       const items = res.data?.data || [];
       return items.map((item) => ({
@@ -45,7 +47,7 @@ export const notificationService = {
       }));
     } catch (err) {
       console.warn('Failed to load notifications from backend, using empty list:', err);
-      return [];
+      throw err;
     }
   },
 
@@ -69,3 +71,10 @@ export const notificationService = {
     }
   },
 };
+
+export const notificationQueryOptions = (portal: string, userId?: string) => ({
+  queryKey: queryKeys.notifications.list(portal, userId),
+  queryFn: ({ signal }: { signal: AbortSignal }) => notificationService.getNotifications(portal, signal),
+  staleTime: 5000,
+  ...liveQueryPolicy(5000),
+});

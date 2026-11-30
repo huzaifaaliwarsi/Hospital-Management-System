@@ -55,9 +55,10 @@ export const PanelVerificationPanel: React.FC<PanelVerificationPanelProps> = ({ 
       return;
     }
     let cancelled = false;
+    const controller = new AbortController();
     setIsSearchingPatients(true);
     const timer = setTimeout(() => {
-      searchPanelPatients(q, panel.id)
+      searchPanelPatients(q, panel.id, controller.signal)
         .then((results) => {
           if (!cancelled) setSearchResults(results.slice(0, 8));
         })
@@ -70,6 +71,7 @@ export const PanelVerificationPanel: React.FC<PanelVerificationPanelProps> = ({ 
     }, 300);
     return () => {
       cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [searchTerm, panel.id]);

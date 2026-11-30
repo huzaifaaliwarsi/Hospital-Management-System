@@ -1,9 +1,12 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '../queryClient';
 import { formatDisplayDate } from '../utils/dateConstants';
 
 /**
- * Live Corporate Panels service — backed by `/api/v1/setup/corporate-panels`.
- * Same in-memory-cache pattern as the other rewired services — never a
+ * Live Corporate Panels service â€” backed by `/api/v1/setup/corporate-panels`.
+ * Same in-memory-cache pattern as the other rewired services â€” never a
  * hardcoded demo list.
  */
 export interface PanelDiscountRule {
@@ -19,9 +22,9 @@ export interface PanelDiscountRule {
   serviceCode?: string;
   serviceName?: string;
   discountPercent: number;
-  // v7.2 Panel Management enhancements (HMS_V7.2_NEW_REQUIREMENTS.md §2.5) —
+  // v7.2 Panel Management enhancements (HMS_V7.2_NEW_REQUIREMENTS.md Â§2.5) â€”
   // additive/optional; `discountPercent` above stays the legacy simple
-  // knock-off. `coveragePercent` is what the panel actually pays — the
+  // knock-off. `coveragePercent` is what the panel actually pays â€” the
   // complement is the patient's co-pay share.
   coveragePercent?: number;
   preauthorizationRequired?: boolean;
@@ -94,10 +97,23 @@ function toCorporatePanel(raw: Record<string, any>): CorporatePanel {
 
 let cachedPanels: CorporatePanel[] = [];
 
+export const fetchCorporatePanelsOptions = () => ({
+    queryKey: queryKeys.panels.all(),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/corporate-panels', { signal });
+      cachedPanels = res.data.data.map(toCorporatePanel);
+      return cachedPanels;
+    },
+    staleTime: 15 * 60 * 1000, // 15 min freshness
+  });
+
 export async function fetchCorporatePanels(): Promise<CorporatePanel[]> {
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/corporate-panels');
-  cachedPanels = res.data.data.map(toCorporatePanel);
-  return cachedPanels;
+  return queryClient.fetchQuery(fetchCorporatePanelsOptions());
+}
+
+/** Hook for components consuming corporate panels reactively */
+export function usePanelsQuery() {
+  return useQuery(fetchCorporatePanelsOptions());
 }
 
 export async function primeCorporatePanelsCache(): Promise<void> {
@@ -108,21 +124,22 @@ export async function primeCorporatePanelsCache(): Promise<void> {
   }
 }
 
-export function getActiveCorporatePanels(): CorporatePanel[] {
-  return cachedPanels.filter((p) => p.status === 'Active');
+export function getAllCorporatePanels(): CorporatePanel[] {
+  const fromQuery = queryClient.getQueryData<CorporatePanel[]>(queryKeys.panels.all());
+  return fromQuery && fromQuery.length > 0 ? fromQuery : cachedPanels;
 }
 
-export function getAllCorporatePanels(): CorporatePanel[] {
-  return cachedPanels;
+export function getActiveCorporatePanels(): CorporatePanel[] {
+  return getAllCorporatePanels().filter((p) => p.status === 'Active');
 }
 
 export function getPanelById(id: string): CorporatePanel | undefined {
-  return cachedPanels.find((p) => p.id === id);
+  return getAllCorporatePanels().find((p) => p.id === id);
 }
 
 export function getPanelByCode(code: string): CorporatePanel | undefined {
   const norm = code.trim().toUpperCase();
-  return cachedPanels.find((p) => p.code.toUpperCase() === norm || p.id.toUpperCase() === norm);
+  return getAllCorporatePanels().find((p) => p.code.toUpperCase() === norm || p.id.toUpperCase() === norm);
 }
 
 export interface CorporatePanelFormValues {
@@ -166,7 +183,8 @@ export async function createCorporatePanel(values: CorporatePanelFormValues): Pr
     isActive: values.isActive,
   });
   const created = toCorporatePanel(res.data.data);
-  cachedPanels = [created, ...cachedPanels];
+  cachedPanels = [created, ...cachedPanels.filter(p => p.id !== created.id)];
+  await fetchCorporatePanels();
   return created;
 }
 
@@ -192,6 +210,7 @@ export async function updateCorporatePanel(id: string, values: CorporatePanelFor
   });
   const updated = toCorporatePanel(res.data.data);
   cachedPanels = cachedPanels.map((p) => (p.id === id ? updated : p));
+  await fetchCorporatePanels();
   return updated;
 }
 
@@ -200,10 +219,11 @@ export async function toggleCorporatePanelStatus(id: string, isActive: boolean):
   const res = await apiClient.patch<{ data: Record<string, any> }>(`/setup/corporate-panels/${id}`, { isActive });
   const updated = toCorporatePanel(res.data.data);
   cachedPanels = cachedPanels.map((p) => (p.id === id ? updated : p));
+  await fetchCorporatePanels();
   return updated;
 }
 
-/** `PUT /setup/corporate-panels/:id/discount-rules` — replaces the full rule set for the panel. */
+/** `PUT /setup/corporate-panels/:id/discount-rules` â€” replaces the full rule set for the panel. */
 export async function replaceDiscountRules(
   id: string,
   rules: Omit<PanelDiscountRule, 'id'>[]
@@ -211,6 +231,7 @@ export async function replaceDiscountRules(
   const res = await apiClient.put<{ data: Record<string, any>[] }>(`/setup/corporate-panels/${id}/discount-rules`, { rules });
   const discountRules = res.data.data.map(toPanelRule);
   cachedPanels = cachedPanels.map((p) => (p.id === id ? { ...p, discountRules } : p));
+  await fetchCorporatePanels();
   return discountRules;
 }
 
@@ -218,6 +239,7 @@ export async function replaceDiscountRules(
 export async function deleteCorporatePanel(id: string): Promise<void> {
   await apiClient.delete(`/setup/corporate-panels/${id}`);
   cachedPanels = cachedPanels.filter((p) => p.id !== id);
+  await fetchCorporatePanels();
 }
 
 function toPanelRule(r: Record<string, any>): PanelDiscountRule {
@@ -247,3 +269,8 @@ export async function fetchPanelRuleHistory(id: string): Promise<PanelRuleHistor
     targetName: r.serviceRate?.name ?? r.department?.name ?? 'All services',
   }));
 }
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedPanels = [];
+});

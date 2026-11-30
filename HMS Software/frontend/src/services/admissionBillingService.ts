@@ -1,6 +1,8 @@
+import { scopedKey } from '../sessionScope';
 import apiClient from './apiClient';
 import { toErrorMessage } from '../utils/apiErrors';
 import { getPatientById, getAllPatients } from './patientRegistryService';
+import { queryClient, queryKeys } from '../queryClient';
 
 function resolveMrNumber(raw: Record<string, any>): string | null {
   if (raw.panelPatient?.mrNumber) return raw.panelPatient.mrNumber;
@@ -188,10 +190,20 @@ function normalize(raw: Record<string, any>): AdmissionStatement {
   };
 }
 
+export const fetchAdmissionStatementOptions = (admissionId: string) => ({
+      queryKey: scopedKey(['admission-billing', admissionId, 'statement'] as const), staleTime: 15_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+
+    const res = await apiClient.get<{ data: Record<string, any> }>(`/admission-billing/${admissionId}/statement`, { signal });
+    const statement = normalize(res.data.data);
+        return statement;
+      },
+    });
+
 export async function fetchAdmissionStatement(admissionId: string): Promise<AdmissionStatement> {
   try {
-    const res = await apiClient.get<{ data: Record<string, any> }>(`/admission-billing/${admissionId}/statement`);
-    return normalize(res.data.data);
+
+    return await queryClient.fetchQuery(fetchAdmissionStatementOptions(admissionId));
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
@@ -229,6 +241,7 @@ export async function applyAdmissionDiscount(
 ): Promise<void> {
   try {
     await apiClient.post(`/admission-billing/${admissionId}/discounts`, values);
+
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
@@ -248,6 +261,7 @@ export async function collectAdmissionPayment(
       `/admission-billing/${admissionId}/collect-payment`,
       values,
     );
+
     return { allocations: res.data.data.allocations.map((a) => ({ invoiceId: a.invoiceId, amount: Number(a.amount) })) };
   } catch (err) {
     throw new Error(toErrorMessage(err));
@@ -439,19 +453,39 @@ function toLedger(raw: Record<string, any>): AdmissionLedger {
   };
 }
 
+export const fetchAdmissionRecordsOptions = () => ({
+      queryKey: scopedKey(['admission-billing', 'records'] as const), staleTime: 15_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+
+    const res = await apiClient.get<{ data: Record<string, any>[] }>('/admission-billing/records', { signal });
+    const records = res.data.data.map(toRecordRow);
+        return records;
+      },
+    });
+
 export async function fetchAdmissionRecords(): Promise<AdmissionPatientRecordRow[]> {
   try {
-    const res = await apiClient.get<{ data: Record<string, any>[] }>('/admission-billing/records');
-    return res.data.data.map(toRecordRow);
+
+    return await queryClient.fetchQuery(fetchAdmissionRecordsOptions());
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
 }
 
+export const fetchAdmissionLedgerOptions = (admissionId: string, readOnly = false) => ({
+      queryKey: scopedKey(['admission-billing', admissionId, 'ledger', readOnly ? 'readOnly' : 'live'] as const), staleTime: 15_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+
+    const res = await apiClient.get<{ data: Record<string, any> }>(`${readOnly ? "/admissions" : "/admission-billing"}/${admissionId}/ledger`, { signal });
+    const ledger = toLedger(res.data.data);
+        return ledger;
+      },
+    });
+
 export async function fetchAdmissionLedger(admissionId: string, readOnly = false): Promise<AdmissionLedger> {
   try {
-    const res = await apiClient.get<{ data: Record<string, any> }>(`${readOnly ? "/admissions" : "/admission-billing"}/${admissionId}/ledger`);
-    return toLedger(res.data.data);
+
+    return await queryClient.fetchQuery(fetchAdmissionLedgerOptions(admissionId, readOnly));
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
@@ -460,6 +494,7 @@ export async function fetchAdmissionLedger(admissionId: string, readOnly = false
 export async function generateFinalBill(admissionId: string): Promise<AdmissionLedger> {
   try {
     const res = await apiClient.post<{ data: Record<string, any> }>(`/admission-billing/${admissionId}/generate-final-bill`, {});
+
     return toLedger(res.data.data);
   } catch (err) {
     throw new Error(toErrorMessage(err));

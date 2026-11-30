@@ -3,6 +3,7 @@ import { toErrorMessage } from '../utils/apiErrors';
 import { formatPKR, formatDateTimeDDMMYYYY } from '../utils/formatters';
 import type { ReportDatePreset, ReportResult } from '../components/reports/GenericReportView';
 import type { FilterOption } from '../components/reports/reportFilters';
+import { queryClient, queryKeys } from '../queryClient';
 
 /**
  * Admin / Super Admin management report fetchers — `/api/v1/reports/management/*`
@@ -10,20 +11,36 @@ import type { FilterOption } from '../components/reports/reportFilters';
  * Each returns `GenericReportView`'s `ReportResult<T>` directly.
  */
 
-type RangeParams = { preset: ReportDatePreset; fromDate?: string; toDate?: string };
+type RangeParams = { preset: ReportDatePreset; fromDate?: string; toDate?: string; signal?: AbortSignal };
 export type ReportFilters = Record<string, string | undefined>;
 
 function params(range: RangeParams | null, extra?: ReportFilters) {
   const dates = range
     ? { preset: range.preset, ...(range.preset === 'custom' ? { fromDate: range.fromDate, toDate: range.toDate } : {}) }
     : {};
-  return { ...dates, ...Object.fromEntries(Object.entries(extra ?? {}).filter(([, v]) => v)) };
+  return { signal: range?.signal, ...dates, ...Object.fromEntries(Object.entries(extra ?? {}).filter(([, v]) => v)) };
 }
 
 async function get<T>(path: string, query: Record<string, unknown>): Promise<T> {
   try {
-    const res = await apiClient.get<{ data: T }>(`/reports/management/${path}`, { params: query });
-    return res.data.data;
+    // Cache direct management report reads for 15s — they are expensive aggregations and
+    // filter parameters are included in the key, so different filters stay isolated.
+    const { signal: callerSignal, ...queryParams } = query;
+    // Reactive report views already own a query. Fetch raw data for that observer
+    // so Apply, polling and cancellation cannot be swallowed by a second cache.
+    if (callerSignal) {
+      const res = await apiClient.get<{ data: T }>(`/reports/management/${path}`, { params: queryParams, signal: callerSignal as AbortSignal });
+      return res.data.data;
+    }
+    const cacheKey = queryKeys.reports.financial(path, queryParams);
+    return await queryClient.fetchQuery({
+      queryKey: cacheKey, staleTime: 15_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+
+    const res = await apiClient.get<{ data: T }>(`/reports/management/${path}`, { params: queryParams, signal: callerSignal ? AbortSignal.any([signal, callerSignal as AbortSignal]) : signal });
+        return res.data.data;
+      },
+    });
   } catch (err) {
     throw new Error(toErrorMessage(err));
   }
@@ -386,8 +403,8 @@ export interface FinancialSource {
 }
 
 /** Payroll Period is a month (YYYY-MM), not a date range. */
-export async function fetchStaffPayrollCommission(filters?: ReportFilters): Promise<ReportResult<StaffPayrollRow>> {
-  const d = await get<any>('staff-payroll-commission', params(null, filters));
+export async function fetchStaffPayrollCommission(filters?: ReportFilters, signal?: AbortSignal): Promise<ReportResult<StaffPayrollRow>> {
+  const d = await get<any>('staff-payroll-commission', { ...params(null, filters), signal });
   return {
     periodLabel: d.period.label,
     rows: d.rows.map((r: any) => toNumbers<StaffPayrollRow>(r, ['attendanceDays', 'payrollAmount', 'commissionAmount',

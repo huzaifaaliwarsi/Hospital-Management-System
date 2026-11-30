@@ -1,4 +1,6 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
+import { queryClient, queryKeys } from '../queryClient';
 import type {
   DateFilterPreset,
   KPICardItem,
@@ -138,7 +140,7 @@ export interface ResolvedDashboardState {
   recentTransactions: RecentTransactionItem[];
 }
 
-// In-memory cache for fast tab-switching
+// Legacy in-memory cache (kept for backwards-compat getCachedDashboard getter)
 let cachedDashboard: ResolvedDashboardState | null = null;
 
 function generateHourlyTrend(totalPatients: number) {
@@ -168,12 +170,10 @@ function generateRevenueChart(billing: number, collections: number) {
   ];
 }
 
-export const dashboardService = {
-  async fetchSuperAdminDashboard(
-    preset: DateFilterPreset = 'today',
-    fromDate?: string,
-    toDate?: string,
-  ): Promise<ResolvedDashboardState> {
+export const dashboardOptions = (preset: DateFilterPreset = 'today', fromDate?: string, toDate?: string) => ({
+      queryKey: queryKeys.dashboard.superAdmin(preset, fromDate, toDate), staleTime: 15_000,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+
     const params: Record<string, string> = { preset };
     if (preset === 'custom' && fromDate && toDate) {
       params.fromDate = fromDate;
@@ -181,6 +181,7 @@ export const dashboardService = {
     }
 
     const res = await apiClient.get<{ data: SuperAdminDashboardResponse }>('/reports/dashboard/super-admin', {
+      signal,
       params,
     });
 
@@ -274,10 +275,35 @@ export const dashboardService = {
     };
 
     cachedDashboard = resolved;
-    return resolved;
+    // Store in TanStack Query cache with 30s staleTime
+        return resolved;
+      },
+    });
+
+export const dashboardService = {
+  async fetchSuperAdminDashboard(preset: DateFilterPreset = 'today', fromDate?: string, toDate?: string): Promise<ResolvedDashboardState> {
+    return queryClient.fetchQuery(dashboardOptions(preset, fromDate, toDate));
   },
 
   getCachedDashboard(): ResolvedDashboardState | null {
     return cachedDashboard;
   },
+
+  /** Returns immediately if dashboard is already cached for given preset; otherwise fetches. */
+  async primeDashboardCache(
+    preset: DateFilterPreset = 'today',
+    fromDate?: string,
+    toDate?: string,
+  ): Promise<ResolvedDashboardState | null> {
+    try {
+      return await this.fetchSuperAdminDashboard(preset, fromDate, toDate);
+    } catch {
+      return null;
+    }
+  },
 };
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedDashboard = null;
+});

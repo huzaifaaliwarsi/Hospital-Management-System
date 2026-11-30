@@ -1,4 +1,7 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '../queryClient';
 import {
   HospitalService,
   ServiceCategory,
@@ -15,7 +18,7 @@ import { formatDisplayDate } from '../utils/dateConstants';
 import { generateNextCode } from '../utils/codeGenerator';
 
 /**
- * Live Services & Rates service — every read/write round-trips through
+ * Live Services & Rates service â€” every read/write round-trips through
  * `/api/v1/setup/services-rates*`. Same in-memory-cache pattern as
  * `departmentService.ts`: `cachedServices` mirrors the last real fetch
  * (never localStorage) so synchronous readers (`getServices`, `getKPIs`,
@@ -134,16 +137,37 @@ export async function fetchNextServiceCode(): Promise<string> {
 }
 
 export interface ServiceQuery { providerType?: 'INTERNAL' | 'OUTSOURCED'; departmentId?: string; outsourcedProviderId?: string; status?: 'ACTIVE' | 'INACTIVE' }
+
+export const fetchServicesOptions = (filters: ServiceQuery = {}) => ({
+    queryKey: queryKeys.services.list(filters),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/services-rates', {
+        signal,
+        params: { providerType: 'INTERNAL', status: 'ACTIVE', ...filters, selectable: true },
+      });
+      const rows = res.data.data.map(toHospitalService);
+      const existingMap = new Map(cachedServices.map((s) => [s.id, s]));
+      rows.forEach((r) => existingMap.set(r.id, r));
+      cachedServices = Array.from(existingMap.values());
+      // Also sync all services key if unfiltered
+      if (!filters.departmentId && !filters.outsourcedProviderId && (!filters.status || filters.status === 'ACTIVE')) {
+        queryClient.setQueryData(queryKeys.services.all(), cachedServices);
+      }
+      return rows;
+    },
+    staleTime: 10 * 60 * 1000, // 10 min freshness
+  });
+
 export async function fetchServices(filters: ServiceQuery = {}): Promise<HospitalService[]> {
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/services-rates', { params: { providerType: 'INTERNAL', status: 'ACTIVE', ...filters, selectable: true } });
-  const rows = res.data.data.map(toHospitalService);
-  const existingMap = new Map(cachedServices.map((s) => [s.id, s]));
-  rows.forEach((r) => existingMap.set(r.id, r));
-  cachedServices = Array.from(existingMap.values());
-  return rows;
+  return queryClient.fetchQuery(fetchServicesOptions(filters));
 }
 
-/** Async warm-up — call once at app startup so sync readers below have real data. */
+/** Hook for components consuming service catalog reactively */
+export function useServicesQuery(filters: ServiceQuery = {}) {
+  return useQuery(fetchServicesOptions(filters));
+}
+
+/** Async warm-up â€” call once at app startup so sync readers below have real data. */
 export async function primeServicesCache(): Promise<void> {
   try {
     await fetchServices();
@@ -153,8 +177,10 @@ export async function primeServicesCache(): Promise<void> {
 }
 
 export class ServiceRatesService {
-  /** Synchronous read of the last real fetch — never localStorage. */
+  /** Synchronous read of the last real fetch with TanStack Query cache bridging. */
   static getServices(): HospitalService[] {
+    const fromQuery = queryClient.getQueryData<HospitalService[]>(queryKeys.services.all());
+    if (fromQuery && fromQuery.length > 0) return fromQuery;
     return cachedServices;
   }
 
@@ -179,7 +205,7 @@ export class ServiceRatesService {
 
   static validateServiceCode(code: string, currentId?: string, additionalServices?: HospitalService[]): { isValid: boolean; message?: string } {
     const trimmed = code.trim().toUpperCase();
-    // Optional — left blank, the backend auto-generates a unique code.
+    // Optional â€” left blank, the backend auto-generates a unique code.
     if (!trimmed) return { isValid: true };
     const validPattern = /^[A-Z0-9-]+$/;
     if (!validPattern.test(trimmed)) {
@@ -203,6 +229,8 @@ export class ServiceRatesService {
     const res = await apiClient.post<{ data: Record<string, any> }>('/setup/services-rates', toBackendPayload(values));
     const created = toHospitalService(res.data.data);
     cachedServices = [created, ...cachedServices];
+    queryClient.setQueryData(queryKeys.services.all(), cachedServices);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.services.all() });
     return created;
   }
 
@@ -217,6 +245,8 @@ export class ServiceRatesService {
     });
     const createdList = (res.data?.data?.services || []).map(toHospitalService);
     cachedServices = [...createdList, ...cachedServices];
+    queryClient.setQueryData(queryKeys.services.all(), cachedServices);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.services.all() });
     return { count: res.data?.data?.count || createdList.length, services: createdList };
   }
 
@@ -226,6 +256,8 @@ export class ServiceRatesService {
     const res = await apiClient.patch<{ data: Record<string, any> }>(`/setup/services-rates/${id}`, toBackendPayload(values));
     const updated = toHospitalService(res.data.data);
     cachedServices = cachedServices.map((s) => (s.id === id ? updated : s));
+    queryClient.setQueryData(queryKeys.services.all(), cachedServices);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.services.all() });
     return updated;
   }
 
@@ -237,6 +269,8 @@ export class ServiceRatesService {
         : await apiClient.patch<{ data: Record<string, any> }>(`/setup/services-rates/${id}`, { isActive: true });
     const updated = toHospitalService(res.data.data);
     cachedServices = cachedServices.map((s) => (s.id === id ? updated : s));
+    queryClient.setQueryData(queryKeys.services.all(), cachedServices);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.services.all() });
     return updated;
   }
 
@@ -245,6 +279,8 @@ export class ServiceRatesService {
     try {
       await apiClient.delete(`/setup/services-rates/${id}`);
       cachedServices = cachedServices.filter((s) => s.id !== id);
+      queryClient.setQueryData(queryKeys.services.all(), cachedServices);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.services.all() });
       return { success: true };
     } catch (err: any) {
       const msg = err?.response?.data?.error?.message || err?.message || 'Failed to delete service.';
@@ -275,6 +311,8 @@ export class ServiceRatesService {
       }
       return s;
     });
+    queryClient.setQueryData(queryKeys.services.all(), cachedServices);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.services.all() });
     return res.data.data;
   }
 
@@ -434,7 +472,7 @@ export class ServiceRatesService {
         if (found) matchedUnit = found;
       }
 
-      // Code is optional — left blank, auto-generated sequentially without database UUID
+      // Code is optional â€” left blank, auto-generated sequentially without database UUID
       let serviceCode = rawCode;
       if (serviceCode) {
         if (!/^[A-Z0-9_-]+$/.test(serviceCode)) {
@@ -548,3 +586,8 @@ export class ServiceRatesService {
     return { imported, failures };
   }
 }
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedServices = [];
+});

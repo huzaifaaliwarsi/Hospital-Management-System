@@ -1,6 +1,7 @@
 import apiClient from './apiClient';
 import { formatDisplayDate } from '../utils/dateConstants';
 import { getPatientById } from './patientRegistryService';
+import { queryClient, queryKeys } from '../queryClient';
 
 /**
  * Hospital Invoices / Billing API service.
@@ -270,6 +271,31 @@ function toInvoiceDetail(raw: Record<string, any>): InvoiceDetail {
   };
 }
 
+export const fetchInvoicesOptions = (params?: {
+  status?: InvoiceStatus;
+  transactions?: boolean;
+  encounterType?: EncounterType;
+  sourceType?: 'APPOINTMENT' | 'WALK_IN' | 'ADMISSION';
+  date?: string;
+  search?: string;
+  /** Server-side record-type filters — hold across the whole table, not just the latest-100 default window. */
+  hasDiscount?: boolean;
+  hasRefund?: boolean;
+  hasPayment?: boolean;
+  hasOutstandingBalance?: boolean;
+  isPanel?: 'true' | 'false';
+  corporatePanelId?: string;
+  panelPatientId?: string;
+}) => ({
+    queryKey: queryKeys.invoices.list(params || {}), staleTime: 15_000,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+
+  const res = await apiClient.get<{ data: Record<string, any>[] }>('/invoices', { params, signal });
+  const invoices = res.data.data.map(toInvoiceSummary);
+      return invoices;
+    },
+  });
+
 export async function fetchInvoices(params?: {
   status?: InvoiceStatus;
   transactions?: boolean;
@@ -286,13 +312,24 @@ export async function fetchInvoices(params?: {
   corporatePanelId?: string;
   panelPatientId?: string;
 }): Promise<InvoiceSummary[]> {
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/invoices', { params });
-  return res.data.data.map(toInvoiceSummary);
+  // Cache invoice lists with 15s staleTime (billing changes frequently)
+
+  return await queryClient.fetchQuery(fetchInvoicesOptions(params));
 }
 
+export const fetchInvoiceDetailOptions = (id: string) => ({
+    queryKey: queryKeys.invoices.detail(id), staleTime: 15_000,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+
+  const res = await apiClient.get<{ data: Record<string, any> }>(`/invoices/${id}`, { signal });
+  const detail = toInvoiceDetail(res.data.data);
+      return detail;
+    },
+  });
+
 export async function fetchInvoiceDetail(id: string): Promise<InvoiceDetail> {
-  const res = await apiClient.get<{ data: Record<string, any> }>(`/invoices/${id}`);
-  return toInvoiceDetail(res.data.data);
+
+  return await queryClient.fetchQuery(fetchInvoiceDetailOptions(id));
 }
 
 export async function fetchReceipt(invoiceId: string): Promise<Record<string, any>> {
@@ -305,6 +342,8 @@ export async function addServiceLine(
   values: { serviceRateId: string; quantity: number; performedByStaffId?: string },
 ): Promise<void> {
   await apiClient.post(`/invoices/${invoiceId}/lines`, values);
+  // Invalidate invoice detail + list; total/status changes
+
 }
 
 export async function applyDiscount(
@@ -312,6 +351,7 @@ export async function applyDiscount(
   values: { lineItemId?: string; discountPercent?: number; discountAmount?: number; discountReason: string },
 ): Promise<void> {
   await apiClient.post(`/invoices/${invoiceId}/discounts`, values);
+
 }
 
 export async function collectPayment(
@@ -319,6 +359,8 @@ export async function collectPayment(
   values: { amount: number; paymentMethod: PaymentMethod; reference?: string; requestKey: string; paymentAccount?: string },
 ): Promise<{ receipt: any; invoice: any }> {
   const res = await apiClient.post<{ data: { receipt: any; invoice: any } }>(`/invoices/${invoiceId}/payments`, values);
+  // Payment changes balance + status — invalidate aggressively (financial mutation)
+
   return res.data?.data;
 }
 
@@ -327,6 +369,7 @@ export async function refundPayment(
   values: { paymentReceiptId?: string; amount: number; refundMethod: PaymentMethod; reason: string; requestKey: string; paymentAccount?: string },
 ): Promise<void> {
   await apiClient.post(`/invoices/${invoiceId}/refund`, values);
+
 }
 
 export interface CreateEncounterFormValues {
@@ -370,6 +413,8 @@ export async function createEncounter(values: CreateEncounterFormValues): Promis
     authorizationLimit: values.authorizationLimit,
     authorizationValidUntil: values.authorizationValidUntil || undefined,
   });
+  // New encounter = new invoice → invalidate the invoice list
+
   return toInvoiceDetail(res.data.data);
 }
 

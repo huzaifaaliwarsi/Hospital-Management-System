@@ -10,18 +10,19 @@ import type { ReportDatePreset, ReportResult } from '../components/reports/Gener
  * shape directly — no mock fallback.
  */
 
-type RangeParams = { preset: ReportDatePreset; fromDate?: string; toDate?: string };
+type RangeParams = { preset: ReportDatePreset; fromDate?: string; toDate?: string; signal?: AbortSignal };
 
 /** Filter-row values keyed by backend query param — an empty string means "All" and is dropped. */
 export type ReportFilters = Record<string, string | undefined>;
 
 function params(range: RangeParams, extra?: ReportFilters) {
-  return { preset: range.preset, ...(range.preset === 'custom' && range.fromDate ? { fromDate: range.fromDate } : {}), ...(range.preset === 'custom' && range.toDate ? { toDate: range.toDate } : {}), ...Object.fromEntries(Object.entries(extra ?? {}).filter(([, v]) => v)) };
+  return { signal: range.signal, preset: range.preset, ...(range.preset === 'custom' && range.fromDate ? { fromDate: range.fromDate } : {}), ...(range.preset === 'custom' && range.toDate ? { toDate: range.toDate } : {}), ...Object.fromEntries(Object.entries(extra ?? {}).filter(([, v]) => v)) };
 }
 
 async function get<T>(url: string, query: Record<string, any>): Promise<T> {
   try {
-    const res = await apiClient.get<{ data: T }>(url, { params: query });
+    const { signal, ...queryParams } = query;
+    const res = await apiClient.get<{ data: T }>(url, { params: queryParams, signal });
     return res.data.data;
   } catch (err) {
     throw new Error(toErrorMessage(err));
@@ -318,7 +319,6 @@ export async function fetchCashierPerformance(range: RangeParams): Promise<Repor
     rows: d.rows.map((r: any) => ({ ...r, totalCollected: Number(r.totalCollected), averageTransaction: Number(r.averageTransaction) })),
   };
 }
-
 
 export interface FinancialExceptionRow {
   type: 'DISCOUNT' | 'REFUND' | 'VOID';

@@ -1,5 +1,6 @@
 import apiClient from './apiClient';
 import { formatDisplayDate } from '../utils/dateConstants';
+import { queryClient, queryKeys } from '../queryClient';
 
 /**
  * Pharmacy ↔ HMS inter-entity settlement — money the HMS Front Desk
@@ -78,9 +79,19 @@ function toSettlement(raw: Record<string, any>): PharmacySettlement {
   };
 }
 
+export const fetchPharmacySettlementsOptions = () => ({
+    queryKey: queryKeys.pharmacyBridge.settlements(), staleTime: 15_000,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+
+  const res = await apiClient.get<{ data: Record<string, any>[] }>('/pharmacy-bridge/settlements', { signal });
+  const settlements = res.data.data.map(toSettlement);
+      return settlements;
+    },
+  });
+
 export async function fetchPharmacySettlements(): Promise<PharmacySettlement[]> {
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/pharmacy-bridge/settlements');
-  return res.data.data.map(toSettlement);
+
+  return await queryClient.fetchQuery(fetchPharmacySettlementsOptions());
 }
 
 export async function releasePharmacySettlement(

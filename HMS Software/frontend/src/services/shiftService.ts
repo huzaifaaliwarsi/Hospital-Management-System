@@ -1,20 +1,23 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '../queryClient';
 import { Shift, ShiftFilterState, ShiftFormData, ShiftKPIs, ShiftType, Weekday } from '../types/shift';
 import { User } from '../types';
 import { DepartmentService } from './departmentService';
 import { formatDisplayDate } from '../utils/dateConstants';
 
 /**
- * Live Shift Master service — every read/write round-trips through
+ * Live Shift Master service â€” every read/write round-trips through
  * `/api/v1/setup/shifts*`. Same in-memory-cache pattern as the other
- * rewired Super Admin services — never localStorage.
+ * rewired Super Admin services â€” never localStorage.
  */
 
 /**
  * Format 24-hour HH:mm string to 12-hour AM/PM format (e.g., "08:00" -> "08:00 AM", "20:30" -> "08:30 PM")
  */
 export function format12HourTime(time24: string): string {
-  if (!time24 || !time24.includes(':')) return time24 || '—';
+  if (!time24 || !time24.includes(':')) return time24 || 'â€”';
   const [hStr, mStr] = time24.split(':');
   const h = parseInt(hStr, 10);
   const m = parseInt(mStr, 10);
@@ -156,10 +159,23 @@ function toBackendPayload(data: ShiftFormData) {
 
 let cachedShifts: Shift[] = [];
 
+export const fetchShiftsOptions = () => ({
+    queryKey: queryKeys.shifts.all(),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/shifts', { signal });
+      cachedShifts = res.data.data.map(toShift);
+      return cachedShifts;
+    },
+    staleTime: 15 * 60 * 1000, // 15 min freshness
+  });
+
 export async function fetchShifts(): Promise<Shift[]> {
-  const res = await apiClient.get<{ data: Record<string, any>[] }>('/setup/shifts');
-  cachedShifts = res.data.data.map(toShift);
-  return cachedShifts;
+  return queryClient.fetchQuery(fetchShiftsOptions());
+}
+
+/** Hook for components consuming shifts reactively */
+export function useShiftsQuery() {
+  return useQuery(fetchShiftsOptions());
 }
 
 export async function primeShiftsCache(): Promise<void> {
@@ -171,9 +187,10 @@ export async function primeShiftsCache(): Promise<void> {
 }
 
 export class ShiftService {
-  /** Synchronous read of the last real fetch — never localStorage. */
+  /** Synchronous read of the last real fetch with TanStack Query bridge. */
   static loadShifts(): Shift[] {
-    return cachedShifts;
+    const fromQuery = queryClient.getQueryData<Shift[]>(queryKeys.shifts.all());
+    return fromQuery && fromQuery.length > 0 ? fromQuery : cachedShifts;
   }
 
   static getShifts(filters?: ShiftFilterState): Shift[] {
@@ -215,7 +232,7 @@ export class ShiftService {
     const errors: Record<string, string> = {};
     const shifts = ShiftService.loadShifts();
 
-    // Code is optional — left blank, the backend auto-generates a unique one.
+    // Code is optional â€” left blank, the backend auto-generates a unique one.
     const cleanCode = (data.code || '').trim().toUpperCase();
     if (cleanCode && shifts.some((s) => s.code.toUpperCase() === cleanCode && s.id !== existingShiftId)) {
       errors.code = `Shift Code "${cleanCode}" already exists. Shift codes must be globally unique.`;
@@ -277,6 +294,8 @@ export class ShiftService {
     const res = await apiClient.post<{ data: Record<string, any> }>('/setup/shifts', toBackendPayload(data));
     const created = toShift(res.data.data);
     cachedShifts = [created, ...cachedShifts];
+    queryClient.setQueryData(queryKeys.shifts.all(), cachedShifts);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.shifts.all() });
     return created;
   }
 
@@ -289,6 +308,8 @@ export class ShiftService {
     const res = await apiClient.patch<{ data: Record<string, any> }>(`/setup/shifts/${id}`, toBackendPayload(data));
     const updated = toShift(res.data.data);
     cachedShifts = cachedShifts.map((s) => (s.id === id ? updated : s));
+    queryClient.setQueryData(queryKeys.shifts.all(), cachedShifts);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.shifts.all() });
     return updated;
   }
 
@@ -304,6 +325,13 @@ export class ShiftService {
         : await apiClient.patch<{ data: Record<string, any> }>(`/setup/shifts/${id}`, { isActive: true });
     const updated = toShift(res.data.data);
     cachedShifts = cachedShifts.map((s) => (s.id === id ? updated : s));
+    queryClient.setQueryData(queryKeys.shifts.all(), cachedShifts);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.shifts.all() });
     return updated;
   }
 }
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedShifts = [];
+});

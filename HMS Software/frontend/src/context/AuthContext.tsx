@@ -1,3 +1,4 @@
+import { changeSession, endSession, isForeignSession } from '../sessionScope';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, PortalKey, StaffAccount, UserSession, AccountabilityAuditTrace } from '../types';
 import { StaffPortalKey } from '../types/staffUser';
@@ -17,6 +18,7 @@ import { primeOutsourcedProvidersCache } from '../services/outsourcedProviderSer
 import { AUTH_TOKEN_REFRESHED_EVENT, AUTH_SESSION_EXPIRED_EVENT } from '../services/apiClient';
 import { primePatientRegistryCache } from '../services/patientRegistryService';
 import { formatDateTimeDDMMYYYY } from '../utils/formatters';
+import { queryClient, queryKeys } from '../queryClient';
 
 
 
@@ -43,10 +45,16 @@ const STORAGE_KEY_PORTAL = 'css_hospital_active_portal';
 const STORAGE_KEY_SESSION = 'css_hospital_active_session';
 
 function clearStoredAuth() {
+  endSession();
   try {
     localStorage.removeItem(STORAGE_KEY_USER);
     localStorage.removeItem(STORAGE_KEY_SESSION);
     localStorage.removeItem(STORAGE_KEY_PORTAL);
+  } catch {
+    // ignore
+  }
+  try {
+    queryClient.clear();
   } catch {
     // ignore
   }
@@ -192,15 +200,22 @@ function validateAndNormalizeRestoredSession(): {
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Validate and normalize saved session on initial mount
-  const initialAuth = React.useMemo(() => validateAndNormalizeRestoredSession(), []);
+  const initialAuth = React.useMemo(() => {
+    const restored = validateAndNormalizeRestoredSession();
+    if (restored) changeSession(restored.user.id, restored.portal);
+    return restored;
+  }, []);
 
   const [currentUser, setCurrentUser] = useState<User | null>(initialAuth?.user || null);
   const [session, setSession] = useState<UserSession | null>(initialAuth?.session || null);
   const [activePortal, setActivePortal] = useState<PortalKey>(initialAuth?.portal || 'super-admin');
 
+  const ownsStoredSession = React.useRef(true);
+
   // Immediately persist normalized session or clear invalid state
   useEffect(() => {
     try {
+      if (!ownsStoredSession.current) return;
       if (currentUser && session) {
         localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(currentUser));
         localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify(session));
@@ -229,7 +244,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       primeOutsourcedProvidersCache();
       primePatientRegistryCache();
     }
-  }, [currentUser?.id]);
+  }, [currentUser?.id, activePortal]);
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if ((event.key !== null && event.key !== STORAGE_KEY_SESSION) || !currentUser) return;
+      if (isForeignSession(event.newValue, currentUser.id, session?.loginTime)) {
+        ownsStoredSession.current = false;
+        endSession();
+        setCurrentUser(null);
+        setSession(null);
+      }
+
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [currentUser?.id, session?.loginTime]);
 
   const hasPortalAccess = (portalKey: PortalKey): boolean => {
     if (!currentUser) return false;
@@ -302,6 +332,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         token: backendAuth.accessToken,
       };
 
+      ownsStoredSession.current = true;
+      changeSession(authenticatedUser.id, targetPortal, true);
       setCurrentUser(authenticatedUser);
       setSession(userSession);
       setActivePortal(targetPortal);
@@ -323,12 +355,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    ownsStoredSession.current = true;
+    endSession();
     setCurrentUser(null);
     setSession(null);
     try {
       localStorage.removeItem(STORAGE_KEY_USER);
       localStorage.removeItem(STORAGE_KEY_SESSION);
       localStorage.removeItem(STORAGE_KEY_PORTAL);
+    } catch {
+      // ignore
+    }
+    try {
+      queryClient.clear();
     } catch {
       // ignore
     }
@@ -362,6 +401,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!currentUser.allowedPortals.includes(targetPortal)) {
       return false;
     }
+    changeSession(currentUser.id, targetPortal);
     setActivePortal(targetPortal);
     if (session) {
       setSession({
@@ -369,6 +409,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         selectedPortal: targetPortal,
       });
     }
+    // Invalidate portal-specific queries on scope switch
+    queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all() }).catch(() => {});
+    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() }).catch(() => {});
     return true;
   };
 

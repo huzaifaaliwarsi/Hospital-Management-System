@@ -7,9 +7,9 @@
     "ignoreDeprecations": "5.0",
     "rootDir": "src",
     "outDir": "dist",
-    "baseUrl": "src",
+    "baseUrl": ".",
     "paths": {
-      "@/*": ["*"]
+      "@/*": ["src/*"]
     },
 
     "strict": true,

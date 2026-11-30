@@ -169,7 +169,8 @@ export const AdmissionRegisterReportView: React.FC = () => {
         subtitle="Every admission with payer, department, doctor, ward/bed, admit and discharge times."
         icon={ClipboardList}
         filenamePrefix="Admission_Register"
-        fetchReport={(range) => fetchAdmissionRegister(range, filters)}
+        queryScope={filters}
+      fetchReport={(range) => fetchAdmissionRegister(range, filters)}
         onResetExtraFilters={reset}
         extraFilters={
           <>
@@ -225,7 +226,7 @@ export const InpatientCensusReportView: React.FC = () => (
     icon={Users}
     filenamePrefix="Inpatient_Census"
     noDateFilter
-    fetchReport={() => fetchInpatientCensus()}
+    fetchReport={({ signal }) => fetchInpatientCensus({ signal })}
     rowKey={(r) => r.admissionNumber}
     columns={[
       { header: 'Admission #', cell: (r) => r.admissionNumber },
@@ -250,7 +251,7 @@ export const BedOccupancyReportView: React.FC = () => (
     icon={Bed}
     filenamePrefix="Bed_Occupancy"
     noDateFilter
-    fetchReport={() => fetchBedOccupancy()}
+    fetchReport={({ signal }) => fetchBedOccupancy({ signal })}
     rowKey={(r) => r.ward}
     columns={[
       { header: 'Ward', cell: (r) => r.ward },
@@ -358,6 +359,7 @@ export const DischargeClearanceReportView: React.FC = () => {
       subtitle="Clinical, Hospital and Pharmacy clearance for discharge — Hospital and Pharmacy bills stay separate."
       icon={ShieldCheck}
       filenamePrefix="Discharge_Clearance_Report"
+      queryScope={filters}
       fetchReport={(range) => fetchDischargeClearance(range, filters)}
       onResetExtraFilters={reset}
       extraFilters={

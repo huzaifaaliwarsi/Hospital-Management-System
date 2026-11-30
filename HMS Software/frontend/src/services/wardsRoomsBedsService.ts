@@ -1,4 +1,7 @@
+import { onSessionReset } from '../sessionScope';
 import apiClient from './apiClient';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '../queryClient';
 import {
   Ward,
   Room,
@@ -24,12 +27,12 @@ import { DepartmentService } from './departmentService';
 import { formatDisplayDate } from '../utils/dateConstants';
 
 /**
- * Live Wards/Rooms/Beds service — a single `GET /setup/wards-rooms-beds`
- * call returns the full Department→Ward→Room→Bed hierarchy (with computed
+ * Live Wards/Rooms/Beds service â€” a single `GET /setup/wards-rooms-beds`
+ * call returns the full Departmentâ†’Wardâ†’Roomâ†’Bed hierarchy (with computed
  * counts and resolved actor labels from `setup.service.ts`), which is then
  * flattened here into the three separate cached arrays the existing
  * flat-list UI (`Ward[]`, `Room[]`, `Bed[]`) expects. Same in-memory-cache
- * pattern as Departments/Services — never localStorage.
+ * pattern as Departments/Services â€” never localStorage.
  */
 
 export const VALID_WARD_TYPES: WardType[] = ['General', 'Private', 'Semi-Private', 'Other'];
@@ -172,7 +175,7 @@ function toRoom(
 /**
  * `room` is omitted for a direct Ward -> Bed (no Room in between); `ward` is
  * omitted for a standalone Room -> Bed (no parent Ward). At least one of the
- * two is always given — a Bed with neither is never persisted (see
+ * two is always given â€” a Bed with neither is never persisted (see
  * createBedSchema's refine on the backend).
  */
 function toBed(
@@ -215,60 +218,76 @@ let cachedRooms: Room[] = [];
 let cachedBeds: Bed[] = [];
 
 /**
- * Backend returns `{ wards, standaloneRooms }` — three structures are
+ * Backend returns `{ wards, standaloneRooms }` â€” three structures are
  * flattened here into the three flat arrays (`Ward[]`, `Room[]`, `Bed[]`)
  * the existing UI expects:
  *   - Ward -> Room -> Bed:  rawWard.rooms[].beds[]
  *   - Ward -> Bed (direct): rawWard.beds[]
  *   - Room -> Bed (standalone, no Ward): res.data.data.standaloneRooms[].beds[]
  */
-export async function fetchWardHierarchy(): Promise<{ wards: Ward[]; rooms: Room[]; beds: Bed[] }> {
-  const res = await apiClient.get<{ data: { wards: Record<string, any>[]; standaloneRooms: Record<string, any>[] } }>(
-    '/setup/wards-rooms-beds'
-  );
-  const wards: Ward[] = [];
-  const rooms: Room[] = [];
-  const beds: Bed[] = [];
+export const fetchWardHierarchyOptions = () => ({
+    queryKey: queryKeys.wards.hierarchy(),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const res = await apiClient.get<{ data: { wards: Record<string, any>[]; standaloneRooms: Record<string, any>[] } }>(
+        '/setup/wards-rooms-beds', { signal }
+      );
+      const wards: Ward[] = [];
+      const rooms: Room[] = [];
+      const beds: Bed[] = [];
 
-  for (const rawWard of res.data.data.wards || []) {
-    const wardInfo = {
-      id: rawWard.id,
-      name: rawWard.name,
-      departmentId: rawWard.departmentId,
-      departmentName: rawWard.department?.name || '',
-    };
-    wards.push(toWard(rawWard));
+      for (const rawWard of res.data.data.wards || []) {
+        const wardInfo = {
+          id: rawWard.id,
+          name: rawWard.name,
+          departmentId: rawWard.departmentId,
+          departmentName: rawWard.department?.name || '',
+        };
+        wards.push(toWard(rawWard));
 
-    for (const rawRoom of rawWard.rooms || []) {
-      rooms.push(toRoom(rawRoom, wardInfo));
-      const roomInfo = { name: rawRoom.name, roomNumber: rawRoom.roomNumber || '' };
-      for (const rawBed of rawRoom.beds || []) {
-        beds.push(toBed(rawBed, roomInfo, wardInfo));
+        for (const rawRoom of rawWard.rooms || []) {
+          rooms.push(toRoom(rawRoom, wardInfo));
+          const roomInfo = { name: rawRoom.name, roomNumber: rawRoom.roomNumber || '' };
+          for (const rawBed of rawRoom.beds || []) {
+            beds.push(toBed(rawBed, roomInfo, wardInfo));
+          }
+        }
+
+        // Direct Ward -> Bed (no Room in between)
+        for (const rawBed of rawWard.beds || []) {
+          beds.push(toBed(rawBed, undefined, wardInfo));
+        }
       }
-    }
 
-    // Direct Ward -> Bed (no Room in between)
-    for (const rawBed of rawWard.beds || []) {
-      beds.push(toBed(rawBed, undefined, wardInfo));
-    }
+      // Standalone Room -> Bed (no parent Ward)
+      for (const rawRoom of res.data.data.standaloneRooms || []) {
+        rooms.push(toRoom(rawRoom));
+        const roomInfo = { name: rawRoom.name, roomNumber: rawRoom.roomNumber || '' };
+        for (const rawBed of rawRoom.beds || []) {
+          beds.push(toBed(rawBed, roomInfo));
+        }
+      }
+
+      cachedWards = wards;
+      cachedRooms = rooms;
+      cachedBeds = beds;
+      return { wards, rooms, beds };
+    },
+    staleTime: 5 * 1000, // live occupancy, not reference metadata
+  });
+
+export async function fetchWardHierarchy(options?: { forceFresh?: boolean }): Promise<{ wards: Ward[]; rooms: Room[]; beds: Bed[] }> {
+  if (options?.forceFresh) {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.wards.all() });
   }
-
-  // Standalone Room -> Bed (no parent Ward)
-  for (const rawRoom of res.data.data.standaloneRooms || []) {
-    rooms.push(toRoom(rawRoom));
-    const roomInfo = { name: rawRoom.name, roomNumber: rawRoom.roomNumber || '' };
-    for (const rawBed of rawRoom.beds || []) {
-      beds.push(toBed(rawBed, roomInfo));
-    }
-  }
-
-  cachedWards = wards;
-  cachedRooms = rooms;
-  cachedBeds = beds;
-  return { wards, rooms, beds };
+  return queryClient.fetchQuery(fetchWardHierarchyOptions());
 }
 
-/** Async warm-up — call once at app startup so sync readers below have real data. */
+/** Hook for components consuming ward hierarchy reactively */
+export function useWardHierarchyQuery() {
+  return useQuery(fetchWardHierarchyOptions());
+}
+
+/** Async warm-up â€” call once at app startup so sync readers below have real data. */
 export async function primeWardsRoomsBedsCache(): Promise<void> {
   try {
     await fetchWardHierarchy();
@@ -278,29 +297,35 @@ export async function primeWardsRoomsBedsCache(): Promise<void> {
 }
 
 export class WardsRoomsBedsService {
+  private static getHierarchyData(): { wards: Ward[]; rooms: Room[]; beds: Bed[] } {
+    const fromQuery = queryClient.getQueryData<{ wards: Ward[]; rooms: Room[]; beds: Bed[] }>(queryKeys.wards.hierarchy());
+    if (fromQuery && fromQuery.wards) return fromQuery;
+    return { wards: cachedWards, rooms: cachedRooms, beds: cachedBeds };
+  }
+
   static getWards(): Ward[] {
-    return cachedWards;
+    return WardsRoomsBedsService.getHierarchyData().wards;
   }
   static getRooms(): Room[] {
-    return cachedRooms;
+    return WardsRoomsBedsService.getHierarchyData().rooms;
   }
   static getBeds(): Bed[] {
-    return cachedBeds;
+    return WardsRoomsBedsService.getHierarchyData().beds;
   }
 
   static getWardById(id: string): Ward | undefined {
-    return cachedWards.find((w) => w.id === id);
+    return WardsRoomsBedsService.getWards().find((w) => w.id === id);
   }
   static getRoomById(id: string): Room | undefined {
-    return cachedRooms.find((r) => r.id === id);
+    return WardsRoomsBedsService.getRooms().find((r) => r.id === id);
   }
   static getBedById(id: string): Bed | undefined {
-    return cachedBeds.find((b) => b.id === id);
+    return WardsRoomsBedsService.getBeds().find((b) => b.id === id);
   }
 
   static validateWardCode(code: string, currentId?: string): { isValid: boolean; message?: string } {
     const trimmed = code.trim().toUpperCase();
-    // Optional — left blank, the backend auto-generates a unique code.
+    // Optional â€” left blank, the backend auto-generates a unique code.
     if (!trimmed) return { isValid: true };
     if (!/^[A-Z0-9-]+$/.test(trimmed)) return { isValid: false, message: 'Code must be uppercase letters, numbers, and hyphens only.' };
     if (cachedWards.some((w) => w.code.toUpperCase() === trimmed && w.id !== currentId)) {
@@ -311,7 +336,7 @@ export class WardsRoomsBedsService {
 
   static validateRoomCode(code: string, currentId?: string): { isValid: boolean; message?: string } {
     const trimmed = code.trim().toUpperCase();
-    // Optional — left blank, the backend auto-generates a unique code.
+    // Optional â€” left blank, the backend auto-generates a unique code.
     if (!trimmed) return { isValid: true };
     if (!/^[A-Z0-9-]+$/.test(trimmed)) return { isValid: false, message: 'Code must be uppercase letters, numbers, and hyphens only.' };
     if (cachedRooms.some((r) => r.code.toUpperCase() === trimmed && r.id !== currentId)) {
@@ -322,7 +347,7 @@ export class WardsRoomsBedsService {
 
   static validateBedCode(code: string, currentId?: string): { isValid: boolean; message?: string } {
     const trimmed = code.trim().toUpperCase();
-    // Optional — left blank, the backend auto-generates a unique code.
+    // Optional â€” left blank, the backend auto-generates a unique code.
     if (!trimmed) return { isValid: true };
     if (!/^[A-Z0-9-]+$/.test(trimmed)) return { isValid: false, message: 'Code must be uppercase letters, numbers, and hyphens only.' };
     if (cachedBeds.some((b) => b.code.toUpperCase() === trimmed && b.id !== currentId)) {
@@ -331,7 +356,7 @@ export class WardsRoomsBedsService {
     return { isValid: true };
   }
 
-  // ── Wards ──────────────────────────────────────────────────────────
+  // â”€â”€ Wards â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   static async createWard(values: WardFormValues, _currentUser?: User | null): Promise<Ward> {
     const res = await apiClient.post<{ data: { id: string } }>('/setup/wards-rooms-beds/wards', {
       code: values.code?.trim() || undefined,
@@ -384,7 +409,7 @@ export class WardsRoomsBedsService {
     }
   }
 
-  // ── Rooms ──────────────────────────────────────────────────────────
+  // â”€â”€ Rooms â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   static async createRoom(values: RoomFormValues, _currentUser?: User | null): Promise<Room> {
     const res = await apiClient.post<{ data: { id: string } }>('/setup/wards-rooms-beds/rooms', {
       code: values.code?.trim() || undefined,
@@ -486,7 +511,7 @@ export class WardsRoomsBedsService {
     }
   }
 
-  // ── Aggregates ─────────────────────────────────────────────────────
+  // â”€â”€ Aggregates â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   static getTopSummary() {
     const wards = this.getWards();
     const rooms = this.getRooms();
@@ -502,7 +527,7 @@ export class WardsRoomsBedsService {
     return { totalWards, totalRooms, totalBeds, availableBeds, occupiedBeds, outOfServiceBeds };
   }
 
-  // ── Bulk Import ────────────────────────────────────────────────────
+  // â”€â”€ Bulk Import â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   static validateWardImportRows(
     rows: any[],
     existingWards: Ward[] = this.getWards()
@@ -922,7 +947,7 @@ export class WardsRoomsBedsService {
     return { imported, failures };
   }
 
-  // ── Combined All-in-One Validation & Import ────────────────────────
+  // â”€â”€ Combined All-in-One Validation & Import â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   static validateAllInOneSetup(
     data: { wardsRows: any[]; roomsRows: any[]; bedsRows: any[] }
   ): {
@@ -1032,7 +1057,7 @@ export class WardsRoomsBedsService {
     };
   }
 
-  // ── Filtering ──────────────────────────────────────────────────────
+  // â”€â”€ Filtering â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   static filterWards(wards: Ward[], filters: WardFilterState): Ward[] {
     return wards.filter((w) => {
       if (filters.searchTerm.trim()) {
@@ -1090,3 +1115,10 @@ export class WardsRoomsBedsService {
     });
   }
 }
+
+// Synchronous print/legacy readers must never retain a previous session.
+onSessionReset(() => {
+  cachedWards = [];
+  cachedRooms = [];
+  cachedBeds = [];
+});
