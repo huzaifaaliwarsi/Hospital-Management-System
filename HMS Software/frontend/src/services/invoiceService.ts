@@ -161,10 +161,10 @@ function toInvoiceSummary(raw: Record<string, any>): InvoiceSummary {
   const patientPhone = patient?.phone || raw.patientPhone || raw.phone || '';
   const patientCnic = patient?.cnicOrPassport || raw.patientCnic || raw.cnicOrPassport || '';
   const receipts: any[] = Array.isArray(raw.paymentReceipts) ? raw.paymentReceipts : [];
-  const reversedReceipts = receipts.filter((r) => r.isReversed || Number(r.amount) < 0);
+  const refundReceipts = receipts.filter((r) => Number(r.amount) < 0);
   const positiveReceipts = receipts.filter((r) => !r.isReversed && Number(r.amount) > 0);
 
-  const totalRefunded = reversedReceipts.reduce((sum, r) => sum + Math.abs(Number(r.amount ?? 0)), 0);
+  const totalRefunded = refundReceipts.reduce((sum, r) => sum + Math.abs(Number(r.amount ?? 0)), 0);
   const totalPositiveCollected = positiveReceipts.reduce((sum, r) => sum + Number(r.amount ?? 0), 0);
   const netCollected = receipts.length > 0
     ? totalPositiveCollected - totalRefunded
@@ -186,7 +186,7 @@ function toInvoiceSummary(raw: Record<string, any>): InvoiceSummary {
   const isFullyRefunded =
     raw.status === 'REFUNDED' ||
     raw.isRefunded ||
-    (totalRefunded > 0 && totalRefunded >= totalPositiveCollected && netCollected <= 0);
+    (totalPositiveCollected > 0 && totalRefunded > 0 && totalRefunded >= totalPositiveCollected && netCollected <= 0);
 
   let balanceDue: number;
   let status: InvoiceStatus;
@@ -236,7 +236,7 @@ function toInvoiceSummary(raw: Record<string, any>): InvoiceSummary {
     total: Number(raw.total ?? 0),
     paidTotal,
     balanceDue, patientShare, panelReceivable,
-    hasRefund: reversedReceipts.length > 0 || isFullyRefunded,
+    hasRefund: refundReceipts.length > 0 || isFullyRefunded,
     refundedAmount: totalRefunded,
     panelName: raw.corporatePanel?.organizationName || raw.panelPatient?.corporatePanel?.organizationName || raw.panelName || '',
     panelMemberId: raw.panelPatient?.panelMemberId || '',

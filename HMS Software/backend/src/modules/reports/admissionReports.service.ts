@@ -341,7 +341,6 @@ export const admissionReportsService = {
     const hospitalOutstanding = balances.reduce((s, b) => s.plus(b.patientDue), new Decimal(0));
     const hospitalSubtotal = admission.hospitalInvoices.reduce((s, inv) => s.plus(inv.subtotal), new Decimal(0));
     const hospitalDiscount = admission.hospitalInvoices.reduce((s, inv) => s.plus(inv.discountTotal), new Decimal(0));
-    const hospitalNet = admission.hospitalInvoices.reduce((s, inv) => s.plus(inv.total), new Decimal(0));
 
     return {
       admissionNumber: admission.admissionNumber,

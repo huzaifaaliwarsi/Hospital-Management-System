@@ -31441,7 +31441,7 @@ var import_bcryptjs = __toESM(require_bcryptjs());
 var import_library9 = require("@prisma/client/runtime/library");
 
 // src/modules/commission/commission.service.ts
-var import_library5 = require("@prisma/client/runtime/library");
+var import_library6 = require("@prisma/client/runtime/library");
 
 // src/db/client.ts
 var import_client = require("@prisma/client");
@@ -35944,10 +35944,10 @@ function commissionPeriodBalance(row, start, end) {
 
 // src/modules/commission/commission.collections.ts
 var import_node_crypto = require("node:crypto");
-var import_library4 = require("@prisma/client/runtime/library");
+var import_library5 = require("@prisma/client/runtime/library");
 
 // src/shared/departmentCollections.ts
-var import_library3 = require("@prisma/client/runtime/library");
+var import_library4 = require("@prisma/client/runtime/library");
 
 // src/shared/hospitalRevenueRecognition.ts
 var financialDepartmentSelect = { id: true, name: true, fulfillmentOwnership: true };
@@ -35964,6 +35964,91 @@ function isOutsourcedService(line, invoice) {
 }
 function isInternalHospitalEarning(line, invoice) {
   return invoice.status !== "VOID" && line.isCompleted === true && line.billingSource !== "PHARMACY" && !isOutsourcedService(line, invoice);
+}
+
+// src/shared/invoicePaymentStatus.ts
+var import_library3 = require("@prisma/client/runtime/library");
+function invoicePaymentStatus(total, paidTotal) {
+  return paidTotal.greaterThanOrEqualTo(total) ? "PAID" : paidTotal.greaterThan(0) ? "PARTIALLY_PAID" : "UNPAID";
+}
+function patientResponsibility(inv) {
+  const isPanel = Boolean(inv.panelPatientId || inv.corporatePanelId || inv.panelReceivable?.greaterThan(0));
+  if (isPanel) {
+    if (inv.patientShare && inv.panelReceivable && inv.patientShare.plus(inv.panelReceivable).equals(inv.total)) {
+      return inv.patientShare;
+    }
+    return import_library3.Decimal.max(new import_library3.Decimal(0), inv.total.minus(inv.panelReceivable ?? 0));
+  }
+  return inv.total;
+}
+function patientPaymentStatus(inv, paidTotal) {
+  return invoicePaymentStatus(patientResponsibility(inv), paidTotal);
+}
+function resolveInvoiceFinancialStatus(inv, paidTotal, paymentReceipts) {
+  const total = new import_library3.Decimal(inv.total || 0);
+  const panelReceivable = new import_library3.Decimal(inv.panelReceivable || 0);
+  const resp = patientResponsibility({
+    total,
+    patientShare: new import_library3.Decimal(inv.patientShare || 0),
+    panelReceivable,
+    panelPatientId: inv.panelPatientId,
+    corporatePanelId: inv.corporatePanelId
+  });
+  const receipts = paymentReceipts || [];
+  let totalPositiveCollected = new import_library3.Decimal(0);
+  let totalRefunded = new import_library3.Decimal(0);
+  if (receipts.length > 0) {
+    for (const r of receipts) {
+      const amt = new import_library3.Decimal(r.amount);
+      if (amt.lt(0)) {
+        totalRefunded = totalRefunded.plus(amt.abs());
+      } else if (!r.isReversed && amt.gt(0)) {
+        totalPositiveCollected = totalPositiveCollected.plus(amt);
+      }
+    }
+  } else if (paidTotal !== void 0 && paidTotal !== null) {
+    totalPositiveCollected = import_library3.Decimal.max(new import_library3.Decimal(0), new import_library3.Decimal(paidTotal));
+  }
+  const netCollected = receipts.length > 0 ? totalPositiveCollected.minus(totalRefunded) : new import_library3.Decimal(paidTotal || 0);
+  const isVoid = inv.status === "VOID";
+  const isFullyRefunded = totalPositiveCollected.gt(0) && totalRefunded.gt(0) && totalRefunded.gte(totalPositiveCollected) && netCollected.lte(0);
+  if (isVoid || isFullyRefunded) {
+    return {
+      status: isFullyRefunded || totalRefunded.gt(0) ? "REFUNDED" : "VOID",
+      balanceDue: new import_library3.Decimal(0),
+      patientDue: new import_library3.Decimal(0),
+      panelDue: new import_library3.Decimal(0),
+      patientResponsibility: resp,
+      isRefunded: isFullyRefunded || totalRefunded.gt(0) && isVoid,
+      isVoid,
+      totalRefunded,
+      totalPositiveCollected,
+      netCollected,
+      isAmbiguousHistorical: !isVoid && isFullyRefunded
+    };
+  }
+  const patientDue = import_library3.Decimal.max(new import_library3.Decimal(0), resp.minus(netCollected));
+  const panelDue = import_library3.Decimal.max(new import_library3.Decimal(0), panelReceivable);
+  let status = "UNPAID";
+  if (patientDue.isZero()) {
+    status = "PAID";
+  } else if (netCollected.gt(0)) {
+    status = "PARTIALLY_PAID";
+  } else {
+    status = "UNPAID";
+  }
+  return {
+    status,
+    balanceDue: patientDue,
+    patientDue,
+    panelDue,
+    patientResponsibility: resp,
+    isRefunded: false,
+    isVoid: false,
+    totalRefunded,
+    totalPositiveCollected,
+    netCollected
+  };
 }
 
 // src/shared/departmentCollections.ts
@@ -35983,20 +36068,20 @@ var collectionSelect = {
   appointment: { select: { department } }
 };
 function allocateWeightedAmount(amount, rows) {
-  const total = rows.reduce((sum2, row) => sum2.plus(row.weight), new import_library3.Decimal(0));
-  let allocated = new import_library3.Decimal(0), cumulative = new import_library3.Decimal(0);
+  const total = rows.reduce((sum2, row) => sum2.plus(row.weight), new import_library4.Decimal(0));
+  let allocated = new import_library4.Decimal(0), cumulative = new import_library4.Decimal(0);
   return rows.map((row, index) => {
     cumulative = cumulative.plus(row.weight);
-    const next = !total.gt(0) ? new import_library3.Decimal(0) : index === rows.length - 1 ? amount : amount.times(cumulative).div(total).toDecimalPlaces(2);
+    const next = !total.gt(0) ? new import_library4.Decimal(0) : index === rows.length - 1 ? amount : amount.times(cumulative).div(total).toDecimalPlaces(2);
     const share = next.minus(allocated);
     allocated = next;
     return { ...row, amount: share };
   });
 }
 function allocateInvoiceLines(amount, invoice, basis) {
-  const hasCoverage = invoice.lines.some((line) => new import_library3.Decimal(line[basis] ?? 0).gt(0)) && (basis !== "patientShare" || invoice.lines.some((line) => new import_library3.Decimal(line.panelReceivable ?? 0).gt(0)));
+  const hasCoverage = invoice.lines.some((line) => new import_library4.Decimal(line[basis] ?? 0).gt(0)) && (basis !== "patientShare" || invoice.lines.some((line) => new import_library4.Decimal(line.panelReceivable ?? 0).gt(0)));
   return allocateInvoiceAmount(amount, invoice, basis).flatMap((dept) => {
-    const lines = invoice.lines.filter((line) => (hospitalServiceDepartment(line, invoice)?.id ?? null) === dept.departmentId).map((line) => ({ id: line.id, weight: import_library3.Decimal.max(hasCoverage ? line[basis] : line.lineNet, 0) })).sort((a, b) => a.id.localeCompare(b.id));
+    const lines = invoice.lines.filter((line) => (hospitalServiceDepartment(line, invoice)?.id ?? null) === dept.departmentId).map((line) => ({ id: line.id, weight: import_library4.Decimal.max(hasCoverage ? line[basis] : line.lineNet, 0) })).sort((a, b) => a.id.localeCompare(b.id));
     return allocateWeightedAmount(dept.amount, lines);
   });
 }
@@ -36008,15 +36093,15 @@ function allocateCollection(receipt, options = {}) {
 }
 function allocateInvoiceAmount(amount, invoice, basis, options = {}) {
   const weights = /* @__PURE__ */ new Map();
-  const hasCoverage = (invoice.lines ?? []).some((line) => new import_library3.Decimal(line[basis] ?? 0).gt(0)) && (basis !== "patientShare" || invoice.lines.some((line) => new import_library3.Decimal(line.panelReceivable ?? 0).gt(0)));
+  const hasCoverage = (invoice.lines ?? []).some((line) => new import_library4.Decimal(line[basis] ?? 0).gt(0)) && (basis !== "patientShare" || invoice.lines.some((line) => new import_library4.Decimal(line.panelReceivable ?? 0).gt(0)));
   if (options.excludePharmacy && invoice.lines.some((l) => l.billingSource === "PHARMACY")) {
-    if (!invoice.lines.some((l) => new import_library3.Decimal(hasCoverage ? l[basis] : l.lineNet).gt(0))) return [];
+    if (!invoice.lines.some((l) => new import_library4.Decimal(hasCoverage ? l[basis] : l.lineNet).gt(0))) return [];
     return allocateInvoiceAmount(amount, invoice, basis).flatMap((allocation) => {
       const lines = invoice.lines.filter((l) => (hospitalServiceDepartment(l, invoice)?.id ?? null) === allocation.departmentId);
       if (!lines.some((l) => l.billingSource === "PHARMACY")) return [allocation];
-      let eligible = new import_library3.Decimal(0), pharmacy = new import_library3.Decimal(0);
+      let eligible = new import_library4.Decimal(0), pharmacy = new import_library4.Decimal(0);
       for (const line of lines) {
-        const weight = import_library3.Decimal.max(hasCoverage ? line[basis] : line.lineNet, 0);
+        const weight = import_library4.Decimal.max(hasCoverage ? line[basis] : line.lineNet, 0);
         if (line.billingSource === "PHARMACY") pharmacy = pharmacy.plus(weight);
         else eligible = eligible.plus(weight);
       }
@@ -36028,12 +36113,12 @@ function allocateInvoiceAmount(amount, invoice, basis, options = {}) {
   for (const line of invoice?.lines ?? []) {
     const d = hospitalServiceDepartment(line, invoice);
     const key = d?.id ?? "";
-    const row = weights.get(key) ?? { departmentId: d?.id ?? null, name: d?.name ?? "Unassigned", weight: new import_library3.Decimal(0) };
-    row.weight = row.weight.plus(import_library3.Decimal.max(hasCoverage ? line[basis] : line.lineNet, 0));
+    const row = weights.get(key) ?? { departmentId: d?.id ?? null, name: d?.name ?? "Unassigned", weight: new import_library4.Decimal(0) };
+    row.weight = row.weight.plus(import_library4.Decimal.max(hasCoverage ? line[basis] : line.lineNet, 0));
     weights.set(key, row);
   }
   const rows = [...weights.values()].filter((r) => r.weight.gt(0)).sort((a, b) => (a.departmentId ?? "").localeCompare(b.departmentId ?? ""));
-  const total = rows.reduce((s, r) => s.plus(r.weight), new import_library3.Decimal(0));
+  const total = rows.reduce((s, r) => s.plus(r.weight), new import_library4.Decimal(0));
   if (!total.gt(0)) {
     const d = invoice.department;
     return [{ departmentId: d?.id ?? invoice.departmentId ?? null, name: d?.name ?? "Unassigned", amount }];
@@ -36041,11 +36126,32 @@ function allocateInvoiceAmount(amount, invoice, basis, options = {}) {
   return allocateWeightedAmount(amount, rows).map(({ departmentId, name: name2, amount: amount2 }) => ({ departmentId, name: name2, amount: amount2 }));
 }
 function invoiceBalance(invoice) {
-  const panelBilled = invoice.panelReceivable ?? new import_library3.Decimal(0);
-  const panelPaid = (invoice.panelRemittanceAllocations ?? []).reduce((sum2, a) => sum2.plus(a.allocatedAmount), new import_library3.Decimal(0));
-  const patientDue = import_library3.Decimal.max(invoice.total.minus(panelBilled).minus(invoice.paidTotal), 0);
-  const panelDue = import_library3.Decimal.max(panelBilled.minus(panelPaid), 0);
-  return { patientDue, panelDue, due: patientDue.plus(panelDue), panelPaid, collected: invoice.paidTotal.plus(panelPaid) };
+  const panelBilled = invoice.panelReceivable ?? new import_library4.Decimal(0);
+  const panelPaid = (invoice.panelRemittanceAllocations ?? []).reduce((sum2, a) => sum2.plus(a.allocatedAmount), new import_library4.Decimal(0));
+  const fin = resolveInvoiceFinancialStatus(
+    {
+      total: invoice.total,
+      patientShare: invoice.patientShare ?? invoice.total.minus(panelBilled),
+      panelReceivable: panelBilled,
+      panelPatientId: invoice.panelPatientId,
+      corporatePanelId: invoice.corporatePanelId,
+      status: invoice.status
+    },
+    invoice.paidTotal,
+    invoice.paymentReceipts ?? void 0
+  );
+  const patientDue = fin.patientDue;
+  const panelDue = fin.isVoid || fin.isRefunded ? new import_library4.Decimal(0) : import_library4.Decimal.max(panelBilled.minus(panelPaid), 0);
+  return {
+    patientDue,
+    panelDue,
+    due: patientDue.plus(panelDue),
+    panelPaid,
+    collected: fin.netCollected.plus(panelPaid),
+    isVoid: fin.isVoid,
+    isRefunded: fin.isRefunded,
+    status: fin.status
+  };
 }
 function panelPaymentFilter(method, receivedById) {
   const aliases = {
@@ -36105,14 +36211,14 @@ async function departmentCollectionLedger(db, end, departmentId) {
 }
 
 // src/modules/commission/commission.collections.ts
-var zero = () => new import_library4.Decimal(0);
+var zero = () => new import_library5.Decimal(0);
 var day = (date) => new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 function collectedCommission(rule, line, collected) {
-  const ratio = line.lineNet.gt(0) ? import_library4.Decimal.min(1, import_library4.Decimal.max(0, collected).div(line.lineNet)) : zero();
-  const contracted = rule.ruleType === "FIXED_PER_SERVICE" ? new import_library4.Decimal(rule.rate).times(line.quantity) : (rule.basis === "GROSS" ? line.lineGross : line.lineNet).times(rule.rate).div(100);
+  const ratio = line.lineNet.gt(0) ? import_library5.Decimal.min(1, import_library5.Decimal.max(0, collected).div(line.lineNet)) : zero();
+  const contracted = rule.ruleType === "FIXED_PER_SERVICE" ? new import_library5.Decimal(rule.rate).times(line.quantity) : (rule.basis === "GROSS" ? line.lineGross : line.lineNet).times(rule.rate).div(100);
   const gross = contracted.times(ratio).toDecimalPlaces(2);
-  const fullTax = import_library4.Decimal.min(contracted, rule.commissionTaxMethod === "PERCENTAGE" ? contracted.times(rule.commissionTaxValue ?? 0).div(100) : rule.commissionTaxMethod === "FIXED" ? new import_library4.Decimal(rule.commissionTaxValue ?? 0) : zero());
-  return { gross, tax: import_library4.Decimal.min(gross, fullTax.times(ratio)).toDecimalPlaces(2) };
+  const fullTax = import_library5.Decimal.min(contracted, rule.commissionTaxMethod === "PERCENTAGE" ? contracted.times(rule.commissionTaxValue ?? 0).div(100) : rule.commissionTaxMethod === "FIXED" ? new import_library5.Decimal(rule.commissionTaxValue ?? 0) : zero());
+  return { gross, tax: import_library5.Decimal.min(gross, fullTax.times(ratio)).toDecimalPlaces(2) };
 }
 async function syncLineCollections(tx, lineId, actorId17) {
   await tx.$queryRaw`SELECT id FROM invoice_line_items WHERE id = ${lineId} FOR UPDATE`;
@@ -36151,7 +36257,7 @@ async function syncLineCollections(tx, lineId, actorId17) {
     const share = (amount, basis) => {
       const capacity = invoice.lines.reduce((s, l) => s.plus(hasCoverage ? l[basis] : basis === "patientShare" ? l.lineNet : 0), zero());
       if (!capacity.gt(0)) return zero();
-      return allocateInvoiceLines(import_library4.Decimal.min(capacity, import_library4.Decimal.max(0, amount)), invoice, basis).find((a) => a.id === line.id)?.amount ?? zero();
+      return allocateInvoiceLines(import_library5.Decimal.min(capacity, import_library5.Decimal.max(0, amount)), invoice, basis).find((a) => a.id === line.id)?.amount ?? zero();
     };
     return share(patient, "patientShare").plus(share(panel, "panelReceivable"));
   };
@@ -36187,7 +36293,7 @@ async function syncLineCollections(tx, lineId, actorId17) {
           ...rule,
           collectionBased: true,
           commissionAmount: delta.toNumber(),
-          commissionTaxAmount: import_library4.Decimal.max(0, target.tax.minus(tax)).toNumber(),
+          commissionTaxAmount: import_library5.Decimal.max(0, target.tax.minus(tax)).toNumber(),
           collectedAmount: collected.toNumber(),
           collectionSource: key,
           collectedAt: at.toISOString(),
@@ -36195,13 +36301,13 @@ async function syncLineCollections(tx, lineId, actorId17) {
         }
       } });
     } else if (delta.lt(0)) {
-      let remaining = delta.negated(), taxRemaining = import_library4.Decimal.max(0, tax.minus(target.tax));
+      let remaining = delta.negated(), taxRemaining = import_library5.Decimal.max(0, tax.minus(target.tax));
       for (const row of rows) {
         const balance = commissionBalance(row);
         const available = balance.gross.minus(balance.reversed);
-        const reversal = import_library4.Decimal.min(remaining, available);
+        const reversal = import_library5.Decimal.min(remaining, available);
         if (!reversal.gt(0)) continue;
-        const reversedTax = import_library4.Decimal.min(
+        const reversedTax = import_library5.Decimal.min(
           taxRemaining,
           balance.tax,
           remaining.equals(reversal) ? taxRemaining : balance.tax.times(reversal).div(available).toDecimalPlaces(2)
@@ -36226,7 +36332,7 @@ async function syncLineCollections(tx, lineId, actorId17) {
       if (taxCorrection.isZero()) break;
       const balance = commissionBalance(row);
       const capacity = taxCorrection.gt(0) ? balance.tax : balance.gross.minus(balance.reversed).minus(balance.tax);
-      const amount = import_library4.Decimal.min(taxCorrection.abs(), import_library4.Decimal.max(0, capacity)).times(taxCorrection.gt(0) ? 1 : -1);
+      const amount = import_library5.Decimal.min(taxCorrection.abs(), import_library5.Decimal.max(0, capacity)).times(taxCorrection.gt(0) ? 1 : -1);
       if (amount.isZero()) continue;
       await tx.commissionReversal.create({ data: {
         doctorCommissionAccrualId: row.id,
@@ -36418,7 +36524,7 @@ var commissionService = {
    * Commission reversal engine — called when a service line is refunded or cancelled
    * Never silently deletes the original statement; creates a linked reversal (§4.5, D16 p.21).
    */
-  async reverseCommissionAccrual(tx, invoiceLineItemId, _reason, reversedById, _fraction = new import_library5.Decimal(1)) {
+  async reverseCommissionAccrual(tx, invoiceLineItemId, _reason, reversedById, _fraction = new import_library6.Decimal(1)) {
     return syncLineCollections(tx, invoiceLineItemId, reversedById);
   },
   async repriceCommission(tx, lineId, oldNet, newNet, actorId17, _reason) {
@@ -36461,12 +36567,12 @@ var commissionService = {
           staffId: body.staffId,
           serviceRateId: body.serviceRateId ?? null,
           ruleType: body.ruleType,
-          rate: new import_library5.Decimal(body.rate),
+          rate: new import_library6.Decimal(body.rate),
           basis: body.basis,
           effectiveFrom: body.effectiveFrom,
           effectiveTo: body.effectiveTo ?? null,
           commissionTaxMethod: body.commissionTaxMethod ?? null,
-          commissionTaxValue: body.commissionTaxValue != null ? new import_library5.Decimal(body.commissionTaxValue) : null,
+          commissionTaxValue: body.commissionTaxValue != null ? new import_library6.Decimal(body.commissionTaxValue) : null,
           createdById: actorId17
         },
         include: {
@@ -36545,7 +36651,7 @@ var commissionService = {
       if (rows.length !== ids.length || rows.some((row) => row.staffId !== body.staffId)) throw new ValidationError("Commission entries must belong to the selected doctor.");
       const previous = await tx.commissionPayout.findMany({ where: { requestKey: { startsWith: `${body.requestKey}:` } } });
       if (previous.length) {
-        const total2 = previous.reduce((sum2, p) => sum2.plus(p.amount), new import_library5.Decimal(0));
+        const total2 = previous.reduce((sum2, p) => sum2.plus(p.amount), new import_library6.Decimal(0));
         if (previous.length !== ids.length || !total2.equals(body.amount) || previous.some((p) => !ids.includes(p.doctorCommissionAccrualId) || p.paidById !== actorId17 || p.method !== body.method || (p.reference ?? "") !== (body.reference ?? ""))) {
           throw new ConflictError("Payment request key was already used for different payment details.");
         }
@@ -36553,7 +36659,7 @@ var commissionService = {
       }
       const balances = rows.map((row) => commissionBalance(row));
       if (rows.some((row, i) => !["APPROVED", "PARTIALLY_PAID"].includes(row.status) || balances[i].remaining.lte(0))) throw new ConflictError("Commission balances changed. Refresh and review the total before paying.");
-      const total = balances.reduce((sum2, balance) => sum2.plus(balance.remaining), new import_library5.Decimal(0));
+      const total = balances.reduce((sum2, balance) => sum2.plus(balance.remaining), new import_library6.Decimal(0));
       if (!total.equals(body.amount)) throw new ConflictError("Commission balances changed. Refresh and review the total before paying.");
       for (const [i, row] of rows.entries()) {
         const amount = balances[i].remaining;
@@ -36576,8 +36682,8 @@ var commissionService = {
       }
       if (!["APPROVED", "PARTIALLY_PAID"].includes(accrual.status)) throw new ConflictError("Only approved commission can be paid.");
       const balance = commissionBalance(accrual);
-      if (balance.remaining.lte(0) || new import_library5.Decimal(body.amount).gt(balance.remaining)) throw new ValidationError(`Payment exceeds remaining commission ${balance.remaining.toFixed(2)}.`);
-      const cashEntryId = await postStaffPaymentCash(tx, actorId17, new import_library5.Decimal(body.amount), body.method, "COMMISSION_PAYMENT", `Commission payment for accrual ${id}`);
+      if (balance.remaining.lte(0) || new import_library6.Decimal(body.amount).gt(balance.remaining)) throw new ValidationError(`Payment exceeds remaining commission ${balance.remaining.toFixed(2)}.`);
+      const cashEntryId = await postStaffPaymentCash(tx, actorId17, new import_library6.Decimal(body.amount), body.method, "COMMISSION_PAYMENT", `Commission payment for accrual ${id}`);
       await tx.commissionPayout.create({ data: { doctorCommissionAccrualId: id, ...body, paidById: actorId17, cashEntryId } });
       return commissionStatement(await tx.doctorCommissionAccrual.update({
         where: { id },
@@ -36952,7 +37058,7 @@ var notificationsService = {
 };
 
 // src/shared/panelCoverage.ts
-var import_library6 = require("@prisma/client/runtime/library");
+var import_library7 = require("@prisma/client/runtime/library");
 
 // src/shared/panelMembership.ts
 function membershipSnapshot(patient) {
@@ -37018,14 +37124,14 @@ function matchPanelRule(rules, serviceId, departmentId, at = /* @__PURE__ */ new
     (a, b) => rank(b) - rank(a) || b.effectiveFrom.getTime() - a.effectiveFrom.getTime() || (a.id ?? "").localeCompare(b.id ?? "")
   )[0];
 }
-function resolvePanelCoverage(rate, discountRules, serviceRateId, at = /* @__PURE__ */ new Date(), departmentId, quantity = new import_library6.Decimal(1), membership) {
+function resolvePanelCoverage(rate, discountRules, serviceRateId, at = /* @__PURE__ */ new Date(), departmentId, quantity = new import_library7.Decimal(1), membership) {
   const rule = matchPanelRule(discountRules, serviceRateId, departmentId, at);
-  const money = (v) => v.toDecimalPlaces(2, import_library6.Decimal.ROUND_HALF_UP);
+  const money = (v) => v.toDecimalPlaces(2, import_library7.Decimal.ROUND_HALF_UP);
   const gross = money(rate);
   const type = rule?.coverageType ?? (rule?.coveragePercent != null ? "PERCENTAGE" : "LEGACY_DISCOUNT");
-  const eligible = rule?.contractRate != null ? import_library6.Decimal.min(gross, money(rule.contractRate.mul(quantity))) : gross;
+  const eligible = rule?.contractRate != null ? import_library7.Decimal.min(gross, money(rule.contractRate.mul(quantity))) : gross;
   let discountAmount = gross.minus(eligible);
-  let panelReceivable = new import_library6.Decimal(0);
+  let panelReceivable = new import_library7.Decimal(0);
   let net = eligible;
   if (rule && type === "LEGACY_DISCOUNT") {
     discountAmount = money(gross.mul(rule.discountPercent).div(100));
@@ -37035,10 +37141,10 @@ function resolvePanelCoverage(rate, discountRules, serviceRateId, at = /* @__PUR
   } else if (rule && type === "PERCENTAGE") {
     panelReceivable = money(net.mul(rule.coveragePercent ?? 0).div(100));
   } else if (rule && type === "FIXED_PATIENT_SHARE") {
-    panelReceivable = net.minus(import_library6.Decimal.min(net, rule.fixedPatientShare ?? 0));
+    panelReceivable = net.minus(import_library7.Decimal.min(net, rule.fixedPatientShare ?? 0));
   }
-  if (rule?.capAmount != null) panelReceivable = import_library6.Decimal.min(panelReceivable, rule.capAmount);
-  panelReceivable = money(import_library6.Decimal.max(0, import_library6.Decimal.min(net, panelReceivable)));
+  if (rule?.capAmount != null) panelReceivable = import_library7.Decimal.min(panelReceivable, rule.capAmount);
+  panelReceivable = money(import_library7.Decimal.max(0, import_library7.Decimal.min(net, panelReceivable)));
   const patientShare = net.minus(panelReceivable);
   const source = !rule || type === "NOT_COVERED" ? "NOT_COVERED" : type === "LEGACY_DISCOUNT" ? "LEGACY_DISCOUNT" : "COVERAGE";
   const discountReason = discountAmount.isZero() ? null : type === "LEGACY_DISCOUNT" ? `Corporate Panel Discount: ${rule.discountPercent.toString()}%` : "Panel contract tariff adjustment";
@@ -37071,26 +37177,6 @@ function resolvePanelCoverage(rate, discountRules, serviceRateId, at = /* @__PUR
       panelReceivable: panelReceivable.toString()
     }
   };
-}
-
-// src/shared/invoicePaymentStatus.ts
-var import_library7 = require("@prisma/client/runtime/library");
-function invoicePaymentStatus(total, paidTotal) {
-  return paidTotal.greaterThanOrEqualTo(total) ? "PAID" : paidTotal.greaterThan(0) ? "PARTIALLY_PAID" : "UNPAID";
-}
-function patientResponsibility(inv) {
-  if (inv.panelPatientId && inv.patientShare.plus(inv.panelReceivable).equals(inv.total)) {
-    return inv.patientShare;
-  }
-  return inv.total;
-}
-function patientPaymentStatus(inv, paidTotal) {
-  return invoicePaymentStatus(patientResponsibility(inv), paidTotal);
-}
-function patientBalanceDue(inv, paidTotal) {
-  const resp = patientResponsibility(inv);
-  const diff = resp.minus(paidTotal);
-  return diff.greaterThan(0) ? diff : new import_library7.Decimal(0);
 }
 
 // src/shared/panelAuthorization.ts
@@ -44167,8 +44253,9 @@ var remittancesThrough = (end) => ({
 });
 function invoiceAsOf(invoice) {
   const paidTotal = invoice.paymentReceipts.reduce((sum2, receipt) => sum2.plus(receipt.amount), new import_library12.Decimal(0));
-  const status = invoice.status === "VOID" ? "VOID" : invoicePaymentStatus(invoice.total.minus(invoice.panelReceivable ?? 0), paidTotal);
-  return { ...invoice, paidTotal, status, balance: invoiceBalance({ ...invoice, paidTotal }) };
+  const bal = invoiceBalance({ ...invoice, paidTotal, status: invoice.status, paymentReceipts: invoice.paymentReceipts });
+  const status = bal.status ?? (invoice.status === "VOID" ? "VOID" : invoicePaymentStatus(invoice.total.minus(invoice.panelReceivable ?? 0), paidTotal));
+  return { ...invoice, paidTotal, status, balance: bal };
 }
 
 // src/shared/inventoryBatchBalances.ts
@@ -49511,19 +49598,24 @@ var hospitalDay = (date) => new Date(date.getTime() + 5 * 60 * 60 * 1e3).toISOSt
 function invoiceTransactions(invoices) {
   return invoices.flatMap((invoice) => {
     const receipts = [...invoice.paymentReceipts].sort((a, b) => a.collectedAt.getTime() - b.collectedAt.getTime() || a.receiptNumber.localeCompare(b.receiptNumber, void 0, { numeric: true }) || a.id.localeCompare(b.id));
-    const first = receipts.find((r) => Number(r.amount) > 0);
+    const first = receipts.find((r) => Number(r.amount) > 0 && !r.isReversed);
     const initial = first && hospitalDay(first.collectedAt) === hospitalDay(invoice.createdAt) ? first : void 0;
-    const row = (receipt, original = false) => ({
-      ...invoice,
-      transactionId: original ? `invoice:${invoice.id}` : `receipt:${receipt.id}`,
-      transactionType: original ? "Original Invoice" : Number(receipt.amount) < 0 ? "Refund / Reversal" : receipt.isReversed ? "Reversed Receipt" : "Remaining Collection",
-      transactionAt: original ? invoice.createdAt : receipt.collectedAt,
-      billingAmount: original ? Number(invoice.total) : 0,
-      grossAmount: original ? Number(invoice.subtotal) : 0,
-      discountAmount: original ? Number(invoice.discountTotal) : 0,
-      collectedAmount: receipt && (!receipt.isReversed || Number(receipt.amount) < 0) ? Number(receipt.amount) : 0,
-      transactionReceipt: receipt ?? null
-    });
+    const row = (receipt, original = false) => {
+      const isRefund = receipt && Number(receipt.amount) < 0;
+      const isReversedPositive = receipt && receipt.isReversed && Number(receipt.amount) > 0;
+      return {
+        ...invoice,
+        transactionId: original ? `invoice:${invoice.id}` : `receipt:${receipt.id}`,
+        transactionType: original ? "Original Invoice" : isRefund ? "Refund / Reversal" : isReversedPositive ? "Reversed Receipt" : "Remaining Collection",
+        transactionAt: original ? invoice.createdAt : receipt.collectedAt,
+        billingAmount: original ? Number(invoice.total) : 0,
+        grossAmount: original ? Number(invoice.subtotal) : 0,
+        discountAmount: original ? Number(invoice.discountTotal) : 0,
+        collectedAmount: isRefund ? Number(receipt.amount) : original && receipt ? receipt.isReversed ? 0 : Number(receipt.amount) : isReversedPositive ? 0 : receipt ? Number(receipt.amount) : 0,
+        refundedAmount: isRefund ? Math.abs(Number(receipt.amount)) : 0,
+        transactionReceipt: receipt ?? null
+      };
+    };
     return [row(initial, true), ...receipts.filter((r) => r.id !== initial?.id).map((r) => row(r))];
   }).sort((a, b) => b.transactionAt.getTime() - a.transactionAt.getTime() || a.transactionId.localeCompare(b.transactionId));
 }
@@ -49898,6 +49990,7 @@ var invoicesService = {
         }
       });
       if (!invoice) throw new NotFoundError("Invoice not found");
+      if (invoice.status === "VOID") throw new ValidationError("Cannot discount a cancelled/void invoice");
       if (invoice.panelPatientId) throw new ValidationError("Posted panel charges cannot be manually repriced; use an audited contract adjustment");
       if (invoice.lines.length === 0) throw new ValidationError("Cannot discount an empty invoice");
       if (body.lineItemId) {
@@ -50268,7 +50361,8 @@ var invoicesService = {
         }
       });
       const newPaidTotal = invoice.paidTotal.minus(refundAmount);
-      const newStatus = patientPaymentStatus(invoice, newPaidTotal);
+      const isFullInvoiceRefund = newPaidTotal.lte(0);
+      const newStatus = isFullInvoiceRefund ? "VOID" : patientPaymentStatus(invoice, newPaidTotal);
       const updatedInvoice = await tx.hospitalInvoice.update({
         where: { id: invoice.id },
         data: {
@@ -50589,13 +50683,33 @@ var invoicesService = {
       // Receivables must retain older unpaid invoices beyond the recent-sales window.
       ...query.hasOutstandingBalance === "true" || query.transactions === "true" ? {} : { take: 200 }
     });
-    const summaries = invoices.map((inv) => ({
-      ...inv,
-      balanceDue: patientBalanceDue(inv, inv.paidTotal).toNumber(),
-      status: inv.status === "VOID" ? "VOID" : patientPaymentStatus(inv, inv.paidTotal)
-    }));
-    if (query.transactions !== "true") return summaries;
-    return invoiceTransactions(summaries).filter((row) => !query.date || new Date(row.transactionAt.getTime() + 18e6).toISOString().slice(0, 10) === query.date);
+    const summaries = invoices.map((inv) => {
+      const fin = resolveInvoiceFinancialStatus(inv, inv.paidTotal, inv.paymentReceipts);
+      return {
+        ...inv,
+        balanceDue: fin.balanceDue.toNumber(),
+        status: fin.status
+      };
+    });
+    let results = summaries;
+    if (query.hasOutstandingBalance === "true") {
+      results = results.filter((s) => s.balanceDue > 0 && s.status !== "REFUNDED" && s.status !== "VOID");
+    }
+    if (query.transactions !== "true") return results;
+    let transactionRows = invoiceTransactions(results).filter(
+      (row) => !query.date || new Date(row.transactionAt.getTime() + 18e6).toISOString().slice(0, 10) === query.date
+    );
+    if (query.hasRefund === "true") {
+      transactionRows = transactionRows.filter(
+        (row) => row.transactionType === "Refund / Reversal" || Number(row.transactionReceipt?.amount) < 0
+      );
+    }
+    if (query.hasOutstandingBalance === "true") {
+      transactionRows = transactionRows.filter(
+        (row) => row.balanceDue > 0 && row.transactionType !== "Refund / Reversal" && Number(row.collectedAmount) >= 0
+      );
+    }
+    return transactionRows;
   },
   async getInvoice(id) {
     const invoice = await prisma.hospitalInvoice.findUnique({
@@ -50651,8 +50765,8 @@ var invoicesService = {
       ...invoice,
       weightKg: resolvedWeight,
       patientWeight: resolvedWeight,
-      balanceDue: patientBalanceDue(invoice, invoice.paidTotal).toNumber(),
-      status: invoice.status === "VOID" ? "VOID" : patientPaymentStatus(invoice, invoice.paidTotal),
+      balanceDue: resolveInvoiceFinancialStatus(invoice, invoice.paidTotal, invoice.paymentReceipts).balanceDue.toNumber(),
+      status: resolveInvoiceFinancialStatus(invoice, invoice.paidTotal, invoice.paymentReceipts).status,
       lines: invoice.lines.filter((l) => invoice.sourceType !== "ADMISSION" || l.serviceRate?.code !== "ADM-ADVANCE")
     };
   },
@@ -56930,6 +57044,17 @@ var frontdeskReportsService = {
         performedBy: p.collectedBy.displayName || p.collectedBy.username
       });
     }
+    if (invoice.status === "VOID") {
+      entries.push({
+        occurredAt: invoice.paymentReceipts.slice(-1)[0]?.collectedAt ?? invoice.createdAt,
+        reference: invoice.invoiceNumber,
+        type: "VOID_ADJUSTMENT",
+        description: "Service Cancellation / Void Credit Adjustment",
+        debit: new import_library33.Decimal(0),
+        credit: invoice.total,
+        performedBy: "System / Void"
+      });
+    }
     entries.sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
     let running = new import_library33.Decimal(0);
     const withBalance = entries.map((e) => {
@@ -56946,12 +57071,24 @@ var frontdeskReportsService = {
   async getPanelPayerReport(query) {
     const { start, end, label } = resolveDateRange(query);
     const rows = await prisma.hospitalInvoice.findMany({
-      where: { createdAt: { gte: start, lte: end }, ...query.corporatePanelId ? { corporatePanelId: query.corporatePanelId } : {} },
-      include: { corporatePanel: { select: { organizationName: true } } },
+      where: {
+        createdAt: { gte: start, lte: end },
+        status: { not: "VOID" },
+        ...query.corporatePanelId ? { corporatePanelId: query.corporatePanelId } : {}
+      },
+      include: {
+        corporatePanel: { select: { organizationName: true } },
+        paymentReceipts: { select: { amount: true, isReversed: true } },
+        panelRemittanceAllocations: { select: { allocatedAmount: true } }
+      },
       take: 2e3
     });
     const byPayer = /* @__PURE__ */ new Map();
     for (const r of rows) {
+      const bal = invoiceBalance(r);
+      if (bal.isVoid || bal.isRefunded) {
+        continue;
+      }
       const payer = r.corporatePanel?.organizationName || "Self-Pay";
       let bucket = byPayer.get(payer);
       if (!bucket) {
@@ -56962,8 +57099,8 @@ var frontdeskReportsService = {
       bucket.gross = bucket.gross.plus(r.subtotal);
       bucket.discount = bucket.discount.plus(r.discountTotal);
       bucket.net = bucket.net.plus(r.total);
-      bucket.paid = bucket.paid.plus(r.paidTotal);
-      bucket.outstanding = bucket.outstanding.plus(r.total.minus(r.paidTotal));
+      bucket.paid = bucket.paid.plus(bal.collected);
+      bucket.outstanding = bucket.outstanding.plus(bal.due);
     }
     return { period: { label, start: start.toISOString(), end: end.toISOString() }, rows: Array.from(byPayer.values()).sort((a, b) => b.net.comparedTo(a.net)) };
   },
@@ -57383,7 +57520,18 @@ var admissionReportsService = {
         doctor: { select: { fullName: true } },
         department: { select: { name: true } },
         bed: bedInclude,
-        hospitalInvoices: { select: { total: true, paidTotal: true } },
+        hospitalInvoices: {
+          select: {
+            total: true,
+            paidTotal: true,
+            patientShare: true,
+            panelReceivable: true,
+            panelPatientId: true,
+            corporatePanelId: true,
+            status: true,
+            paymentReceipts: { select: { amount: true, isReversed: true } }
+          }
+        },
         pharmacyClearances: { select: { status: true }, take: 1, orderBy: { requestedAt: "desc" } }
       },
       orderBy: { admittedAt: "asc" },
@@ -57393,7 +57541,7 @@ var admissionReportsService = {
       asOf: asOf.toISOString(),
       activeCensus: rows.length,
       rows: rows.map((r) => {
-        const hospitalDue = r.hospitalInvoices.reduce((s, i) => s.plus(i.total.minus(i.paidTotal)), new import_library34.Decimal(0));
+        const hospitalDue = r.hospitalInvoices.reduce((s, i) => s.plus(invoiceBalance(i).patientDue), new import_library34.Decimal(0));
         return {
           admissionNumber: r.admissionNumber,
           patient: patientDisplayName2(r),
@@ -57517,7 +57665,7 @@ var admissionReportsService = {
         hospitalInvoices: {
           include: {
             lines: { include: { serviceRate: { select: { name: true, category: true } } }, orderBy: { createdAt: "asc" } },
-            paymentReceipts: { where: { isReversed: false } }
+            paymentReceipts: { select: { amount: true, isReversed: true } }
           }
         }
       }
@@ -57531,14 +57679,15 @@ var admissionReportsService = {
         rows.push({ occurredAt: l.createdAt, chargeRef: inv.invoiceNumber, category: l.billingSource, service: l.descriptionSnapshot ?? l.serviceRate?.name ?? l.billingSource, qty: l.quantity, rate: l.rateSnapshot, gross: l.lineGross, discount: l.discountAmount, net: l.lineNet, runningBalance: running });
       }
     }
-    const hospitalPaid = admission.hospitalInvoices.reduce((s, inv) => s.plus(inv.paidTotal), new import_library34.Decimal(0));
+    const balances = admission.hospitalInvoices.map((inv) => invoiceBalance(inv));
+    const hospitalPaid = balances.reduce((s, b) => s.plus(b.collected), new import_library34.Decimal(0));
+    const hospitalOutstanding = balances.reduce((s, b) => s.plus(b.patientDue), new import_library34.Decimal(0));
     const hospitalSubtotal = admission.hospitalInvoices.reduce((s, inv) => s.plus(inv.subtotal), new import_library34.Decimal(0));
     const hospitalDiscount = admission.hospitalInvoices.reduce((s, inv) => s.plus(inv.discountTotal), new import_library34.Decimal(0));
-    const hospitalNet = admission.hospitalInvoices.reduce((s, inv) => s.plus(inv.total), new import_library34.Decimal(0));
     return {
       admissionNumber: admission.admissionNumber,
       patient: patientDisplayName2(admission),
-      summary: { hospitalSubtotal, hospitalDiscount, hospitalPaymentsReceived: hospitalPaid, hospitalOutstanding: hospitalNet.minus(hospitalPaid) },
+      summary: { hospitalSubtotal, hospitalDiscount, hospitalPaymentsReceived: hospitalPaid, hospitalOutstanding },
       rows
     };
   },
@@ -57631,7 +57780,18 @@ var admissionReportsService = {
         doctor: { select: { fullName: true } },
         department: { select: { name: true } },
         dischargeClearances: true,
-        hospitalInvoices: { select: { total: true, paidTotal: true } },
+        hospitalInvoices: {
+          select: {
+            total: true,
+            paidTotal: true,
+            patientShare: true,
+            panelReceivable: true,
+            panelPatientId: true,
+            corporatePanelId: true,
+            status: true,
+            paymentReceipts: { select: { amount: true, isReversed: true } }
+          }
+        },
         dischargeSummary: { select: { authorizedAt: true, initiatedByUser: { select: { displayName: true, username: true } } } }
       },
       orderBy: { updatedAt: "desc" },
@@ -57641,7 +57801,7 @@ var admissionReportsService = {
       const clinical = r.dischargeClearances.find((c) => c.clearanceType === "CLINICAL")?.status ?? (r.dischargeSummary ? "CLEARED" : "PENDING");
       const hospital = r.dischargeClearances.find((c) => c.clearanceType === "HOSPITAL_BILLING")?.status ?? "PENDING";
       const pharmacy = r.dischargeClearances.find((c) => c.clearanceType === "PHARMACY")?.status ?? "PENDING";
-      const hospitalDue = r.hospitalInvoices.reduce((s, i) => s.plus(i.total.minus(i.paidTotal)), new import_library34.Decimal(0));
+      const hospitalDue = r.hospitalInvoices.reduce((s, i) => s.plus(invoiceBalance(i).patientDue), new import_library34.Decimal(0));
       return {
         admissionNumber: r.admissionNumber,
         patient: patientDisplayName2(r),
@@ -57721,7 +57881,18 @@ var admissionSimpleReportsService = {
           dischargedAt: true,
           status: true,
           department: { select: { name: true } },
-          hospitalInvoices: { select: { total: true, paidTotal: true } }
+          hospitalInvoices: {
+            select: {
+              total: true,
+              paidTotal: true,
+              patientShare: true,
+              panelReceivable: true,
+              panelPatientId: true,
+              corporatePanelId: true,
+              status: true,
+              paymentReceipts: { select: { amount: true, isReversed: true } }
+            }
+          }
         },
         take: 5e3
       }),
@@ -57757,7 +57928,7 @@ var admissionSimpleReportsService = {
       if (a.dischargedAt && a.dischargedAt >= start && a.dischargedAt <= end) b.discharges += 1;
       if (a.status === "ACTIVE") b.active += 1;
       if (a.status === "DISCHARGE_PENDING") b.pendingDischarge += 1;
-      const due = a.hospitalInvoices.reduce((s, i) => s.plus(i.total.minus(i.paidTotal)), new import_library35.Decimal(0));
+      const due = a.hospitalInvoices.reduce((s, i) => s.plus(invoiceBalance(i).patientDue), new import_library35.Decimal(0));
       if (due.greaterThan(0)) b.hospitalOutstanding = b.hospitalOutstanding.plus(due);
     }
     const rows = Array.from(byDept.values()).sort((x, y) => x.department.localeCompare(y.department));
@@ -57806,7 +57977,18 @@ var admissionSimpleReportsService = {
             ...patientNameSelect3,
             doctor: { select: { fullName: true } },
             department: { select: { name: true } },
-            hospitalInvoices: { select: { total: true, paidTotal: true } }
+            hospitalInvoices: {
+              select: {
+                total: true,
+                paidTotal: true,
+                patientShare: true,
+                panelReceivable: true,
+                panelPatientId: true,
+                corporatePanelId: true,
+                status: true,
+                paymentReceipts: { select: { amount: true, isReversed: true } }
+              }
+            }
           },
           take: 1,
           orderBy: { admittedAt: "desc" }
@@ -57827,7 +58009,7 @@ var admissionSimpleReportsService = {
         department: a?.department.name ?? null,
         doctor: a?.doctor?.fullName ?? null,
         admittedAt: a?.admittedAt ?? null,
-        hospitalDue: a ? a.hospitalInvoices.reduce((s, i) => s.plus(i.total.minus(i.paidTotal)), new import_library35.Decimal(0)) : new import_library35.Decimal(0)
+        hospitalDue: a ? a.hospitalInvoices.reduce((s, i) => s.plus(invoiceBalance(i).patientDue), new import_library35.Decimal(0)) : new import_library35.Decimal(0)
       };
     }).filter((r) => !query.bedStatus || r.bedStatus === query.bedStatus).sort((x, y) => x.ward.localeCompare(y.ward) || (x.room ?? "").localeCompare(y.room ?? "") || x.bed.localeCompare(y.bed, void 0, { numeric: true }));
     return {
@@ -57920,7 +58102,18 @@ var admissionSimpleReportsService = {
       include: {
         ...patientNameSelect3,
         department: { select: { name: true } },
-        hospitalInvoices: { select: { total: true, paidTotal: true } },
+        hospitalInvoices: {
+          select: {
+            total: true,
+            paidTotal: true,
+            patientShare: true,
+            panelReceivable: true,
+            panelPatientId: true,
+            corporatePanelId: true,
+            status: true,
+            paymentReceipts: { select: { amount: true, isReversed: true } }
+          }
+        },
         paymentReceipts: { where: { isReversed: false }, select: { receiptNumber: true, collectedAt: true }, orderBy: { collectedAt: "desc" }, take: 1 },
         paymentRequests: { select: { status: true, requestedAt: true }, orderBy: { requestedAt: "desc" }, take: 1 },
         dischargeClearances: { where: { clearanceType: "HOSPITAL_BILLING" }, select: { status: true } }
@@ -57940,9 +58133,10 @@ var admissionSimpleReportsService = {
       if (!latestInvoiceReceipt.has(id)) latestInvoiceReceipt.set(id, r);
     }
     const rows = admissions.map((a) => {
+      const balances = a.hospitalInvoices.map((i) => invoiceBalance(i));
       const charges = a.hospitalInvoices.reduce((s, i) => s.plus(i.total), new import_library35.Decimal(0));
-      const paid = a.hospitalInvoices.reduce((s, i) => s.plus(i.paidTotal), new import_library35.Decimal(0));
-      const outstanding = charges.minus(paid);
+      const paid = balances.reduce((s, b) => s.plus(b.collected), new import_library35.Decimal(0));
+      const outstanding = balances.reduce((s, b) => s.plus(b.patientDue), new import_library35.Decimal(0));
       const paymentStatus = charges.isZero() ? "NO_CHARGES" : outstanding.lessThanOrEqualTo(0) ? "PAID" : paid.isZero() ? "UNPAID" : "PARTIALLY_PAID";
       const direct = a.paymentReceipts[0];
       const viaInvoice = latestInvoiceReceipt.get(a.id);
@@ -59109,7 +59303,7 @@ var managementReportsService = {
           id: true,
           createdAt: true,
           status: true,
-          paymentReceipts: { where: { ...signedReceiptWhere, collectedAt: { lte: end } }, select: { amount: true } },
+          paymentReceipts: { where: { ...signedReceiptWhere, collectedAt: { lte: end } }, select: { amount: true, isReversed: true } },
           subtotal: true,
           discountTotal: true,
           total: true,
@@ -59428,7 +59622,7 @@ var managementReportsService = {
       },
       include: {
         ...patientSelect,
-        paymentReceipts: { where: { ...signedReceiptWhere, collectedAt: { lte: end } }, select: { amount: true } },
+        paymentReceipts: { where: { ...signedReceiptWhere, collectedAt: { lte: end } }, select: { amount: true, isReversed: true } },
         panelRemittanceAllocations: { where: { panelRemittance: { receivedAt: { lte: end } } }, select: { allocatedAmount: true } },
         department: { select: { id: true, name: true } },
         lines: collectionInvoiceSelect.lines,

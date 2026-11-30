@@ -75,64 +75,69 @@ export function resolveInvoiceFinancialStatus(
   if (receipts.length > 0) {
     for (const r of receipts) {
       const amt = new Decimal(r.amount as any);
-      if (r.isReversed || amt.lt(0)) {
-        totalRefunded = totalRefunded.plus(amt.abs());
-      } else {
-        totalPositiveCollected = totalPositiveCollected.plus(amt);
+        if (amt.lt(0)) {
+          // Negative refund receipt: counted exactly once as a refund
+          totalRefunded = totalRefunded.plus(amt.abs());
+        } else if (!r.isReversed && amt.gt(0)) {
+          // Valid positive payment receipt
+          totalPositiveCollected = totalPositiveCollected.plus(amt);
+        }
+        // If r.isReversed && amt.gt(0): voided positive receipt -> IGNORED (not refund, not collection)
       }
+    } else if (paidTotal !== undefined && paidTotal !== null) {
+      totalPositiveCollected = Decimal.max(new Decimal(0), new Decimal(paidTotal));
     }
-  } else if (paidTotal !== undefined && paidTotal !== null) {
-    totalPositiveCollected = Decimal.max(new Decimal(0), new Decimal(paidTotal));
-  }
 
-  const netCollected = receipts.length > 0
-    ? totalPositiveCollected.minus(totalRefunded)
-    : new Decimal(paidTotal || 0);
+    const netCollected = receipts.length > 0
+      ? totalPositiveCollected.minus(totalRefunded)
+      : new Decimal(paidTotal || 0);
 
-  const isVoid = inv.status === 'VOID';
-  const isFullyRefunded =
-    totalRefunded.gt(0) &&
-    totalRefunded.gte(totalPositiveCollected) &&
-    netCollected.lte(0);
+    const isVoid = inv.status === 'VOID';
+    const isFullyRefunded =
+      totalPositiveCollected.gt(0) &&
+      totalRefunded.gt(0) &&
+      totalRefunded.gte(totalPositiveCollected) &&
+      netCollected.lte(0);
 
-  if (isVoid || isFullyRefunded) {
+    if (isVoid || isFullyRefunded) {
+      return {
+        status: ((isFullyRefunded || totalRefunded.gt(0) ? 'REFUNDED' : 'VOID') as 'REFUNDED' | 'VOID'),
+        balanceDue: new Decimal(0),
+        patientDue: new Decimal(0),
+        panelDue: new Decimal(0),
+        patientResponsibility: resp,
+        isRefunded: isFullyRefunded || (totalRefunded.gt(0) && isVoid),
+        isVoid,
+        totalRefunded,
+        totalPositiveCollected,
+        netCollected,
+        isAmbiguousHistorical: !isVoid && isFullyRefunded,
+      };
+    }
+
+    // Active invoice: patient due is patientResponsibility minus netCollected
+    const patientDue = Decimal.max(new Decimal(0), resp.minus(netCollected));
+    const panelDue = Decimal.max(new Decimal(0), panelReceivable);
+
+    let status: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' = 'UNPAID';
+    if (patientDue.isZero()) {
+      status = 'PAID';
+    } else if (netCollected.gt(0)) {
+      status = 'PARTIALLY_PAID';
+    } else {
+      status = 'UNPAID';
+    }
+
     return {
-      status: (isFullyRefunded || totalRefunded.gt(0) ? 'REFUNDED' : 'VOID') as const,
-      balanceDue: new Decimal(0),
-      patientDue: new Decimal(0),
-      panelDue: isVoid ? new Decimal(0) : panelReceivable,
+      status,
+      balanceDue: patientDue,
+      patientDue,
+      panelDue,
       patientResponsibility: resp,
-      isRefunded: isFullyRefunded || (totalRefunded.gt(0) && isVoid),
-      isVoid,
+      isRefunded: false,
+      isVoid: false,
       totalRefunded,
       totalPositiveCollected,
       netCollected,
     };
   }
-
-  // Active invoice: patient due is patientResponsibility minus netCollected
-  const patientDue = Decimal.max(new Decimal(0), resp.minus(netCollected));
-  const panelDue = Decimal.max(new Decimal(0), panelReceivable);
-
-  let status: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' = 'UNPAID';
-  if (patientDue.isZero()) {
-    status = 'PAID';
-  } else if (netCollected.gt(0)) {
-    status = 'PARTIALLY_PAID';
-  } else {
-    status = 'UNPAID';
-  }
-
-  return {
-    status,
-    balanceDue: patientDue,
-    patientDue,
-    panelDue,
-    patientResponsibility: resp,
-    isRefunded: false,
-    isVoid: false,
-    totalRefunded,
-    totalPositiveCollected,
-    netCollected,
-  };
-}

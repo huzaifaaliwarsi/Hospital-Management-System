@@ -44,31 +44,31 @@ export const frontdeskReportsService = {
       createdAt: { gte: start, lte: end },
       ...(query.departmentId
         ? {
-            OR: [
-              { departmentId: query.departmentId },
-              { lines: { some: { serviceRate: { departmentId: query.departmentId } } } },
-              { admissionRecord: { departmentId: query.departmentId } },
-            ],
-          }
+          OR: [
+            { departmentId: query.departmentId },
+            { lines: { some: { serviceRate: { departmentId: query.departmentId } } } },
+            { admissionRecord: { departmentId: query.departmentId } },
+          ],
+        }
         : {}),
       ...(query.encounterType === 'ADMISSION'
         ? { sourceType: 'ADMISSION' as const }
         : query.encounterType
           ? {
-              OR: [
-                { encounterType: query.encounterType },
-                ...(query.encounterType === 'OPD' ? [{ sourceType: 'APPOINTMENT' as const }] : []),
-              ],
-            }
+            OR: [
+              { encounterType: query.encounterType },
+              ...(query.encounterType === 'OPD' ? [{ sourceType: 'APPOINTMENT' as const }] : []),
+            ],
+          }
           : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.doctorStaffId
         ? {
-            OR: [
-              { appointment: { doctorStaffId: query.doctorStaffId } },
-              { admissionRecord: { doctorStaffId: query.doctorStaffId } },
-            ],
-          }
+          OR: [
+            { appointment: { doctorStaffId: query.doctorStaffId } },
+            { admissionRecord: { doctorStaffId: query.doctorStaffId } },
+          ],
+        }
         : {}),
     };
 
@@ -128,11 +128,11 @@ export const frontdeskReportsService = {
       ...(query.createdById ? { createdById: query.createdById } : {}),
       ...(deptId
         ? {
-            OR: [
-              { departmentId: deptId },
-              { lines: { some: { serviceRate: { departmentId: deptId } } } },
-            ],
-          }
+          OR: [
+            { departmentId: deptId },
+            { lines: { some: { serviceRate: { departmentId: deptId } } } },
+          ],
+        }
         : {}),
       ...(query.sourceType ? { sourceType: query.sourceType } : {}),
       ...(query.corporatePanelId ? { corporatePanelId: query.corporatePanelId } : {}),
@@ -289,9 +289,11 @@ export const frontdeskReportsService = {
         ...(query.payerType === 'PANEL' ? { corporatePanelId: { not: null } } : {}),
         ...(query.payerType === 'SELF_PAY' ? { corporatePanelId: null } : {}),
       },
-      include: { ...patientNameSelect, department: { select: { id: true, name: true } },
+      include: {
+        ...patientNameSelect, department: { select: { id: true, name: true } },
         lines: collectionInvoiceSelect.lines, createdByUser: { select: userSummarySelect },
-        paymentReceipts: receiptsThrough(end), panelRemittanceAllocations: remittancesThrough(end) },
+        paymentReceipts: receiptsThrough(end), panelRemittanceAllocations: remittancesThrough(end)
+      },
       orderBy: { createdAt: 'asc' },
     });
     const rows = invoices.map(invoiceAsOf).map(r => {
@@ -316,8 +318,10 @@ export const frontdeskReportsService = {
         status: r.status,
       };
     }).filter(r => r.outstanding.gt(0) && (!query.status || r.status === query.status) && (query.minOutstanding == null || r.outstanding.gte(query.minOutstanding)));
-    return { period: { label, start: start.toISOString(), end: end.toISOString() },
-      summary: { totalOutstanding: rows.reduce((sum, r) => sum.plus(r.outstanding), new Decimal(0)), invoiceCount: rows.length }, rows };
+    return {
+      period: { label, start: start.toISOString(), end: end.toISOString() },
+      summary: { totalOutstanding: rows.reduce((sum, r) => sum.plus(r.outstanding), new Decimal(0)), invoiceCount: rows.length }, rows
+    };
   },
 
   /** Guide §4.2 — manual + panel discounts with approval trail. */
@@ -330,11 +334,11 @@ export const frontdeskReportsService = {
         ...(query.corporatePanelId ? { hospitalInvoice: { corporatePanelId: query.corporatePanelId } } : {}),
         ...(query.departmentId
           ? {
-              OR: [
-                { serviceRate: { departmentId: query.departmentId } },
-                { hospitalInvoice: { departmentId: query.departmentId } },
-              ],
-            }
+            OR: [
+              { serviceRate: { departmentId: query.departmentId } },
+              { hospitalInvoice: { departmentId: query.departmentId } },
+            ],
+          }
           : {}),
       },
       include: {
@@ -378,10 +382,10 @@ export const frontdeskReportsService = {
       query.type === 'VOID'
         ? []
         : await prisma.userCashBalance.findMany({
-            where: { category: 'REFUND', occurredAt: { gte: start, lte: end }, ...(query.portalUserId ? { portalUserId: query.portalUserId } : {}) },
-            include: { portalUser: { select: userSummarySelect }, paymentReceipt: { select: { receiptNumber: true, hospitalInvoice: { select: { id: true, invoiceNumber: true } } } } },
-            orderBy: { occurredAt: 'desc' },
-          });
+          where: { category: 'REFUND', occurredAt: { gte: start, lte: end }, ...(query.portalUserId ? { portalUserId: query.portalUserId } : {}) },
+          include: { portalUser: { select: userSummarySelect }, paymentReceipt: { select: { receiptNumber: true, hospitalInvoice: { select: { id: true, invoiceNumber: true } } } } },
+          orderBy: { occurredAt: 'desc' },
+        });
 
     const refundReceiptIds = new Set(
       refunds.map((r) => r.paymentReceiptId).filter((id): id is string => Boolean(id))
@@ -391,10 +395,10 @@ export const frontdeskReportsService = {
       query.type === 'REFUND'
         ? []
         : await prisma.paymentReceipt.findMany({
-            where: { isReversed: true, collectedAt: { gte: start, lte: end }, ...(query.portalUserId ? { collectedById: query.portalUserId } : {}) },
-            include: { collectedBy: { select: userSummarySelect }, hospitalInvoice: { select: { id: true, invoiceNumber: true } } },
-            orderBy: { collectedAt: 'desc' },
-          });
+          where: { isReversed: true, collectedAt: { gte: start, lte: end }, ...(query.portalUserId ? { collectedById: query.portalUserId } : {}) },
+          include: { collectedBy: { select: userSummarySelect }, hospitalInvoice: { select: { id: true, invoiceNumber: true } } },
+          orderBy: { collectedAt: 'desc' },
+        });
 
     // Exclude payment receipts that were created as reversal receipts for cash refunds (which are already in refunds)
     const distinctVoids = voids.filter((v) => !refundReceiptIds.has(v.id));
@@ -435,11 +439,11 @@ export const frontdeskReportsService = {
         createdAt: { gte: start, lte: end },
         ...(query.departmentId
           ? {
-              OR: [
-                { serviceRate: { departmentId: query.departmentId } },
-                { hospitalInvoice: { departmentId: query.departmentId } },
-              ],
-            }
+            OR: [
+              { serviceRate: { departmentId: query.departmentId } },
+              { hospitalInvoice: { departmentId: query.departmentId } },
+            ],
+          }
           : {}),
       },
       include: {
@@ -512,11 +516,11 @@ export const frontdeskReportsService = {
         ...(query.status ? { status: query.status } : {}),
         ...(query.admissionNumber || query.departmentId
           ? {
-              admissionRecord: {
-                ...(query.admissionNumber ? { admissionNumber: { contains: query.admissionNumber, mode: 'insensitive' as const } } : {}),
-                ...(query.departmentId ? { departmentId: query.departmentId } : {}),
-              },
-            }
+            admissionRecord: {
+              ...(query.admissionNumber ? { admissionNumber: { contains: query.admissionNumber, mode: 'insensitive' as const } } : {}),
+              ...(query.departmentId ? { departmentId: query.departmentId } : {}),
+            },
+          }
           : {}),
       },
       include: {
@@ -611,7 +615,7 @@ export const frontdeskReportsService = {
     }
     if (invoice.status === 'VOID') {
       entries.push({
-        occurredAt: invoice.updatedAt ?? new Date(),
+        occurredAt: invoice.paymentReceipts.slice(-1)[0]?.collectedAt ?? invoice.createdAt,
         reference: invoice.invoiceNumber,
         type: 'VOID_ADJUSTMENT',
         description: 'Service Cancellation / Void Credit Adjustment',
@@ -757,30 +761,30 @@ export const frontdeskReportsService = {
 
     const discountLines = wantDiscount
       ? await prisma.invoiceLineItem.findMany({
-          where: {
-            discountAmount: { gt: 0 },
-            createdAt: { gte: start, lte: end },
-            ...(query.performedById ? { hospitalInvoice: { createdById: query.performedById } } : {}),
+        where: {
+          discountAmount: { gt: 0 },
+          createdAt: { gte: start, lte: end },
+          ...(query.performedById ? { hospitalInvoice: { createdById: query.performedById } } : {}),
+        },
+        include: {
+          serviceRate: { select: { name: true } },
+          hospitalInvoice: {
+            select: { id: true, invoiceNumber: true, ...patientNameSelect, corporatePanel: { select: { organizationName: true } }, createdByUser: { select: userSummarySelect } },
           },
-          include: {
-            serviceRate: { select: { name: true } },
-            hospitalInvoice: {
-              select: { id: true, invoiceNumber: true, ...patientNameSelect, corporatePanel: { select: { organizationName: true } }, createdByUser: { select: userSummarySelect } },
-            },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 500,
-        })
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+      })
       : [];
 
     const refundVoid = wantRefundOrVoid
       ? await this.getRefundVoidReport({
-          preset: query.preset,
-          fromDate: query.fromDate,
-          toDate: query.toDate,
-          portalUserId: query.performedById,
-          type: query.type === 'REFUND' || query.type === 'VOID' ? query.type : undefined,
-        })
+        preset: query.preset,
+        fromDate: query.fromDate,
+        toDate: query.toDate,
+        portalUserId: query.performedById,
+        type: query.type === 'REFUND' || query.type === 'VOID' ? query.type : undefined,
+      })
       : null;
 
     type ExceptionRow = {

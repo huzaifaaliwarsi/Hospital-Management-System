@@ -125,7 +125,7 @@ export function invoiceBalance(invoice: {
   );
 
   const patientDue = fin.patientDue;
-  const panelDue = fin.isVoid ? new Decimal(0) : Decimal.max(panelBilled.minus(panelPaid), 0);
+  const panelDue = (fin.isVoid || fin.isRefunded) ? new Decimal(0) : Decimal.max(panelBilled.minus(panelPaid), 0);
   return {
     patientDue,
     panelDue,

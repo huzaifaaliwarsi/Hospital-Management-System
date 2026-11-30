@@ -530,11 +530,11 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
             subtitle: 'Total invoice amount',
           },
           {
-            label: 'Total Collected (PKR)',
-            value: formatPKR(metrics.totalPaid),
+            label: recordFilter === 'REFUNDED' ? 'Total Refunded (PKR)' : 'Total Collected (PKR)',
+            value: recordFilter === 'REFUNDED' ? formatPKR(Math.abs(metrics.totalPaid)) : formatPKR(metrics.totalPaid),
             icon: Banknote,
             tone: 'success',
-            subtitle: 'Realized payments',
+            subtitle: recordFilter === 'REFUNDED' ? 'Realized refund total' : 'Realized payments',
           },
           {
             label: 'Total Balance Due (PKR)',

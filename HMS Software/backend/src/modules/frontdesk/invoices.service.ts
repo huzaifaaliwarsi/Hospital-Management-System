@@ -4,7 +4,7 @@ import { assertSelectableService } from '@/shared/serviceClassification';
 import { resolvePanelCoverage } from '@/shared/panelCoverage';
 import { assertMembershipEligible } from '@/shared/panelMembership';
 import { assertCaseAuthorization } from '@/shared/panelAuthorization';
-import { patientPaymentStatus, patientResponsibility, patientBalanceDue, resolveInvoiceFinancialStatus } from '@/shared/invoicePaymentStatus';
+import { patientPaymentStatus, patientResponsibility, resolveInvoiceFinancialStatus } from '@/shared/invoicePaymentStatus';
 import { Decimal } from '@prisma/client/runtime/library';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/db/client';
@@ -443,6 +443,7 @@ export const invoicesService = {
       });
 
       if (!invoice) throw new NotFoundError('Invoice not found');
+      if (invoice.status === 'VOID') throw new ValidationError('Cannot discount a cancelled/void invoice');
       if (invoice.panelPatientId) throw new ValidationError('Posted panel charges cannot be manually repriced; use an audited contract adjustment');
       if (invoice.lines.length === 0) throw new ValidationError('Cannot discount an empty invoice');
 
@@ -886,8 +887,10 @@ export const invoicesService = {
       });
 
       const newPaidTotal = invoice.paidTotal.minus(refundAmount);
-      // Payment refund decreases cash collected; it does not automatically cancel charges/VOID invoice.
-      const newStatus = invoice.status === 'VOID' ? 'VOID' : patientPaymentStatus(invoice, newPaidTotal);
+      // Full invoice refund persists invoice cancellation in the database (VOID status).
+      // Partial payment-return is NOT a full cancellation and remains PARTIALLY_PAID.
+      const isFullInvoiceRefund = newPaidTotal.lte(0);
+      const newStatus = isFullInvoiceRefund ? 'VOID' : patientPaymentStatus(invoice, newPaidTotal);
 
       const updatedInvoice = await tx.hospitalInvoice.update({
         where: { id: invoice.id },
@@ -925,9 +928,11 @@ export const invoicesService = {
       };
     });
     for (const notification of result.pharmacyNotifications) {
-      await pharmacyBridgeClient.reconcileCollection({ ...notification,
-        collectedAt: result.refundReceipt.collectedAt.toISOString(),receiptNumber:result.refundReceipt.receiptNumber,
-        method:result.refundReceipt.method,collectedBy:result.refundReceipt.collectedById }).catch(err => {
+      await pharmacyBridgeClient.reconcileCollection({
+        ...notification,
+        collectedAt: result.refundReceipt.collectedAt.toISOString(), receiptNumber: result.refundReceipt.receiptNumber,
+        method: result.refundReceipt.method, collectedBy: result.refundReceipt.collectedById
+      }).catch(err => {
         console.error('[refundPayment] Pharmacy reconciliation failed:', err);
       });
     }
