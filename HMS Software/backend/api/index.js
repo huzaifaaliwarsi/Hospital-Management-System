@@ -47350,8 +47350,8 @@ var patientsController = {
     res.json({ data: rows, meta: { pagination: meta } });
   },
   createPanelPatient: async (req, res) => {
-    if (req.user?.role !== "SUPER_ADMIN" && req.user?.role !== "ADMIN") {
-      throw new AuthorizationError("Only Super Admin and Admin can register panel patients");
+    if (!req.user || !["SUPER_ADMIN", "ADMIN", "FRONT_DESK_BILLING"].includes(req.user.role)) {
+      throw new AuthorizationError("Your role cannot register panel patients");
     }
     res.status(201).json({ data: await patientsService.createPanelPatient(req.body, actorId3(req)) });
   },
