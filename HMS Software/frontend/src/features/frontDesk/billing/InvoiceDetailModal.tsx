@@ -413,7 +413,8 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
 
   const isFullyPaid = invoice?.status === 'PAID';
   const isVoid = invoice?.status === 'VOID';
-  const canCollectPayment = !!invoice && !isVoid && invoice.balanceDue > 0;
+  const isRefunded = invoice?.status === 'REFUNDED';
+  const canCollectPayment = !!invoice && !isVoid && !isRefunded && invoice.balanceDue > 0;
 
   // Pressing Enter when invoice is fully paid closes modal to immediately take next patient
   useEffect(() => {
@@ -550,6 +551,8 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
               letter-spacing: 0.4px;
             }
             .badge-paid { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+            .badge-refunded { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+            .badge-void { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
             .badge-unpaid { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
             .meta-grid {
               display: grid;
@@ -692,7 +695,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
               ${invoice?.rmoName ? `<div class="meta-row"><span class="meta-label">Assigned RMO:</span> <span class="meta-val">${invoice.rmoName}</span></div>` : ''}
               ${invoice?.admissionMedicationMode ? `<div class="meta-row"><span class="meta-label">Medication Mode:</span> <span class="meta-val">${invoice.admissionMedicationMode === 'HOSPITAL_MANAGED' ? 'Hospital Managed' : 'Self Arranged'}</span></div>` : ''}
               ${invoice?.sourceType === 'ADMISSION' ? `<div class="meta-row"><span class="meta-label">Admission Dept:</span> <span class="meta-val">${invoice.admissionDepartmentName || invoice.departmentName || 'Not assigned'}</span></div>` : ''}
-              <div class="meta-row"><span class="meta-label">Status:</span> <span class="badge ${invoice?.status === 'PAID' ? 'badge-paid' : 'badge-unpaid'}">${invoice?.status}</span></div>
+              <div class="meta-row"><span class="meta-label">Status:</span> <span class="badge ${invoice?.status === 'PAID' ? 'badge-paid' : invoice?.status === 'REFUNDED' ? 'badge-refunded' : invoice?.status === 'VOID' ? 'badge-void' : 'badge-unpaid'}">${invoice?.status}</span></div>
             </div>
             <div class="meta-col">
               <div class="meta-row"><span class="meta-label">Patient Name:</span> <strong class="meta-val">${invoice?.patientName}</strong></div>
@@ -789,7 +792,11 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Invoice Information</span>
                 <span
                   className={`px-2 py-0.5 rounded text-[10.5px] font-extrabold uppercase border ${
-                    isFullyPaid
+                    isRefunded
+                      ? 'bg-rose-50 text-rose-700 border-rose-300'
+                      : isVoid
+                      ? 'bg-slate-100 text-slate-600 border-slate-300'
+                      : isFullyPaid
                       ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                       : 'bg-rose-50 text-rose-800 border-rose-300'
                   }`}
@@ -1073,8 +1080,8 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
             const liveNetPayable = invoice.payerType === 'Corporate / Panel' ? invoice.patientShare : Math.max(0, (invoice.subtotal || 0) - liveDiscountTotal);
             const currentPaymentInput = typeof paymentAmount === 'number' ? paymentAmount : 0;
             const livePaidTotal = (invoice.paidTotal || 0) + (activeAction === 'payment' ? currentPaymentInput : 0);
-            const liveBalanceDue = Math.max(0, liveNetPayable - livePaidTotal);
-            const liveRemainingRefundable = Math.max(0, livePaidTotal - liveNetPayable);
+            const liveBalanceDue = (isRefunded || isVoid) ? 0 : Math.max(0, liveNetPayable - livePaidTotal);
+            const liveRemainingRefundable = (isRefunded || isVoid) ? 0 : Math.max(0, livePaidTotal - liveNetPayable);
 
             return (
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-3 pt-1 font-sans">
@@ -1091,7 +1098,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
                           <CreditCard className="h-3 w-3" /> {isRemainingCollection ? 'Collect Remaining Payment' : 'Collect Payment'}
                         </button>
                       )}
-                      {!isVoid && (
+                      {!isVoid && !isRefunded && (
                         <button
                           type="button"
                           onClick={() => setActiveAction('addLine')}
@@ -1100,7 +1107,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
                           <Plus className="h-3 w-3" /> Add Service
                         </button>
                       )}
-                      {!isVoid && !isFullyPaid && hasHospitalServices && invoice.payerType !== 'Corporate / Panel' && (
+                      {!isVoid && !isRefunded && !isFullyPaid && hasHospitalServices && invoice.payerType !== 'Corporate / Panel' && (
                         <button
                           type="button"
                           onClick={() => setActiveAction('discount')}
@@ -1112,7 +1119,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
                       {/* Refunds can only ever return money actually collected — matches the backend's
                           `refundAmount <= invoice.paidTotal` guard (invoices.service.ts), so this is
                           available as soon as anything has been paid, not only once fully paid. */}
-                      {invoice.paidTotal > 0 && (
+                      {!isVoid && !isRefunded && invoice.paidTotal > 0 && (
                         <button
                           type="button"
                           onClick={() => setActiveAction('refund')}

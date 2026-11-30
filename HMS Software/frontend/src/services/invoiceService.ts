@@ -7,7 +7,7 @@ import { queryClient, queryKeys } from '../queryClient';
  * Hospital Invoices / Billing API service.
  */
 
-export type InvoiceStatus = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'VOID';
+export type InvoiceStatus = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'VOID' | 'REFUNDED';
 export type EncounterType = 'OPD' | 'OBSERVATION' | 'EMERGENCY' | 'CUSTOM';
 export type PaymentMethod = 'CASH' | 'CARD' | 'BANK' | 'ONLINE';
 
@@ -161,11 +161,41 @@ function toInvoiceSummary(raw: Record<string, any>): InvoiceSummary {
   const patientPhone = patient?.phone || raw.patientPhone || raw.phone || '';
   const patientCnic = patient?.cnicOrPassport || raw.patientCnic || raw.cnicOrPassport || '';
   const receipts: any[] = Array.isArray(raw.paymentReceipts) ? raw.paymentReceipts : [];
-  const reversedReceipts = receipts.filter((r) => r.isReversed);
+  const reversedReceipts = receipts.filter((r) => r.isReversed || Number(r.amount) < 0);
   const paidTotal = Number(raw.paidTotal ?? 0);
   const patientShare = Number(isPanel ? raw.patientShare ?? 0 : raw.total ?? 0);
   const panelReceivable = Number(raw.panelReceivable ?? 0);
-  const balanceDue = Math.max(0, patientShare - paidTotal);
+
+  const totalRefunded = reversedReceipts.reduce((sum, r) => sum + Math.abs(Number(r.amount ?? 0)), 0);
+  const totalCollected = receipts.filter((r) => !r.isReversed && Number(r.amount) > 0).reduce((sum, r) => sum + Number(r.amount ?? 0), 0);
+  const isFullyRefunded = raw.status === 'REFUNDED' || raw.isRefunded || (totalRefunded > 0 && (totalRefunded >= totalCollected || totalRefunded >= Number(raw.total ?? 0)));
+
+  let balanceDue: number;
+  if (isFullyRefunded || raw.status === 'VOID') {
+    balanceDue = 0;
+  } else if (raw.balanceDue !== undefined && raw.balanceDue !== null) {
+    balanceDue = Number(raw.balanceDue);
+  } else if (totalRefunded > 0) {
+    const effectiveTotal = Math.max(0, (Number(raw.total ?? 0)) - totalRefunded);
+    const effectivePaid = Math.max(0, paidTotal);
+    balanceDue = Math.max(0, effectiveTotal - effectivePaid);
+  } else {
+    balanceDue = Math.max(0, patientShare - paidTotal);
+  }
+
+  let status: InvoiceStatus;
+  if (isFullyRefunded) {
+    status = 'REFUNDED';
+  } else if (raw.status === 'VOID') {
+    status = 'VOID';
+  } else if (balanceDue === 0) {
+    status = 'PAID';
+  } else if (paidTotal > 0) {
+    status = 'PARTIALLY_PAID';
+  } else {
+    status = 'UNPAID';
+  }
+
   return {
     transactionId: raw.transactionId,
     transactionType: raw.transactionType,
@@ -186,7 +216,7 @@ function toInvoiceSummary(raw: Record<string, any>): InvoiceSummary {
     queueNumber: raw.queueNumber || null,
     queueSequence: raw.queueSequence || null,
     queueDate: raw.queueDate ? String(raw.queueDate).slice(0, 10) : null,
-    status: raw.status === 'VOID' ? 'VOID' : balanceDue === 0 ? 'PAID' : paidTotal > 0 ? 'PARTIALLY_PAID' : 'UNPAID',
+    status,
     patientName: patient?.fullName || 'Walk-in Patient',
     patientMr: resolveMrNumber(raw),
     patientPhone,
@@ -197,8 +227,8 @@ function toInvoiceSummary(raw: Record<string, any>): InvoiceSummary {
     total: Number(raw.total ?? 0),
     paidTotal,
     balanceDue, patientShare, panelReceivable,
-    hasRefund: reversedReceipts.length > 0,
-    refundedAmount: reversedReceipts.reduce((sum, r) => sum + Math.abs(Number(r.amount ?? 0)), 0),
+    hasRefund: reversedReceipts.length > 0 || isFullyRefunded,
+    refundedAmount: totalRefunded,
     panelName: raw.corporatePanel?.organizationName || raw.panelPatient?.corporatePanel?.organizationName || raw.panelName || '',
     panelMemberId: raw.panelPatient?.panelMemberId || '',
     departmentName: raw.department?.name || '',

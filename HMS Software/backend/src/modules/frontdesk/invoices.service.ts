@@ -4,7 +4,7 @@ import { assertSelectableService } from '@/shared/serviceClassification';
 import { resolvePanelCoverage } from '@/shared/panelCoverage';
 import { assertMembershipEligible } from '@/shared/panelMembership';
 import { assertCaseAuthorization } from '@/shared/panelAuthorization';
-import { patientPaymentStatus, patientResponsibility, patientBalanceDue } from '@/shared/invoicePaymentStatus';
+import { patientPaymentStatus, patientResponsibility, patientBalanceDue, resolveInvoiceFinancialStatus } from '@/shared/invoicePaymentStatus';
 import { Decimal } from '@prisma/client/runtime/library';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/db/client';
@@ -886,7 +886,8 @@ export const invoicesService = {
       });
 
       const newPaidTotal = invoice.paidTotal.minus(refundAmount);
-      const newStatus = patientPaymentStatus(invoice, newPaidTotal);
+      const isFullyRefunded = newPaidTotal.lte(0);
+      const newStatus = isFullyRefunded ? 'VOID' : patientPaymentStatus(invoice, newPaidTotal);
 
       const updatedInvoice = await tx.hospitalInvoice.update({
         where: { id: invoice.id },
@@ -1251,13 +1252,39 @@ export const invoicesService = {
       ...(query.hasOutstandingBalance === 'true' || query.transactions === 'true' ? {} : { take: 200 }),
     });
 
-    const summaries = invoices.map((inv) => ({
-      ...inv,
-      balanceDue: patientBalanceDue(inv, inv.paidTotal).toNumber(),
-      status: inv.status === 'VOID' ? 'VOID' : patientPaymentStatus(inv, inv.paidTotal),
-    }));
-    if (query.transactions !== 'true') return summaries;
-    return invoiceTransactions(summaries).filter(row => !query.date || new Date(row.transactionAt.getTime() + 18000000).toISOString().slice(0, 10) === query.date);
+    const summaries = invoices.map((inv) => {
+      const fin = resolveInvoiceFinancialStatus(inv, inv.paidTotal, inv.paymentReceipts);
+      return {
+        ...inv,
+        balanceDue: fin.balanceDue.toNumber(),
+        status: fin.status,
+      };
+    });
+
+    let results = summaries;
+    if (query.hasOutstandingBalance === 'true') {
+      results = results.filter((s) => s.balanceDue > 0 && s.status !== 'REFUNDED' && s.status !== 'VOID');
+    }
+
+    if (query.transactions !== 'true') return results;
+
+    let transactionRows = invoiceTransactions(results).filter(
+      (row) => !query.date || new Date(row.transactionAt.getTime() + 18000000).toISOString().slice(0, 10) === query.date
+    );
+
+    if (query.hasRefund === 'true') {
+      transactionRows = transactionRows.filter(
+        (row) => row.transactionType === 'Original Invoice'
+      );
+    }
+
+    if (query.hasOutstandingBalance === 'true') {
+      transactionRows = transactionRows.filter(
+        (row) => row.balanceDue > 0 && row.transactionType !== 'Refund / Reversal' && Number(row.collectedAmount) >= 0
+      );
+    }
+
+    return transactionRows;
   },
 
   async getInvoice(id: string) {
@@ -1323,8 +1350,8 @@ export const invoicesService = {
       ...invoice,
       weightKg: resolvedWeight,
       patientWeight: resolvedWeight,
-      balanceDue: patientBalanceDue(invoice, invoice.paidTotal).toNumber(),
-      status: invoice.status === 'VOID' ? 'VOID' : patientPaymentStatus(invoice, invoice.paidTotal),
+      balanceDue: resolveInvoiceFinancialStatus(invoice, invoice.paidTotal, invoice.paymentReceipts).balanceDue.toNumber(),
+      status: resolveInvoiceFinancialStatus(invoice, invoice.paidTotal, invoice.paymentReceipts).status,
       lines: invoice.lines.filter((l) => invoice.sourceType !== 'ADMISSION' || l.serviceRate?.code !== 'ADM-ADVANCE'),
     };
   },

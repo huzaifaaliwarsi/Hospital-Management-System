@@ -235,7 +235,10 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
       }
 
       // 2. Outstanding only filter
-      if (isOutstandingOnly && inv.balanceDue <= 0) return false;
+      if (isOutstandingOnly && (inv.balanceDue <= 0 || inv.status === 'REFUNDED' || inv.status === 'VOID' || inv.transactionType === 'Refund / Reversal' || Number(inv.collectedAmount ?? 0) < 0)) return false;
+
+      // 2b. Refunds page filter: show original invoice for refunded records (exclude negative reversal rows)
+      if (recordFilter === 'REFUNDED' && (inv.transactionType === 'Refund / Reversal' || Number(inv.collectedAmount ?? 0) < 0)) return false;
 
       // 3. Status filter
       if (statusFilter !== 'ALL' && inv.status !== statusFilter) return false;
@@ -489,19 +492,17 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
                 key={tab.key}
                 type="button"
                 onClick={() => setActiveQueue(tab.key)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all shrink-0 cursor-pointer ${
-                  isActive
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all shrink-0 cursor-pointer ${isActive
                     ? 'bg-[#08775A] text-white shadow-xs'
                     : 'bg-[#f8faf9] text-[#52665e] hover:bg-[#eff5f2] hover:text-[#111827] border border-[#e2eae5]'
-                }`}
+                  }`}
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                    isActive
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${isActive
                       ? 'bg-white/20 text-white'
                       : 'bg-white text-[#08775A] border border-[#c2e7db]'
-                  }`}
+                    }`}
                 >
                   {count}
                 </span>
@@ -621,6 +622,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
               <option value="UNPAID">Unpaid</option>
               <option value="PARTIALLY_PAID">Partially Paid</option>
               <option value="PAID">Paid</option>
+              <option value="REFUNDED">Refunded</option>
               <option value="VOID">Void</option>
             </select>
           </div>
@@ -643,11 +645,10 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
           <button
             type="button"
             onClick={() => setIsOutstandingOnly(!isOutstandingOnly)}
-            className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-semibold transition-all shrink-0 cursor-pointer border ${
-              isOutstandingOnly
+            className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-semibold transition-all shrink-0 cursor-pointer border ${isOutstandingOnly
                 ? 'bg-rose-50 border-rose-300 text-rose-700'
                 : 'bg-white border-[#c2e7db] text-[#52665e] hover:bg-[#f8faf9]'
-            }`}
+              }`}
           >
             <span>Due &gt; 0</span>
           </button>
@@ -794,6 +795,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
                 const isPaid = inv.status === 'PAID';
                 const isPartiallyPaid = inv.status === 'PARTIALLY_PAID';
                 const isVoid = inv.status === 'VOID';
+                const isRefunded = inv.status === 'REFUNDED';
 
                 return (
                   <tr
@@ -871,7 +873,16 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
 
                     {/* Paid */}
                     <td className="py-2.5 px-3.5 border-r border-slate-200 text-right font-mono text-slate-800 whitespace-nowrap">
-                      {formatPKR(inv.collectedAmount ?? inv.paidTotal)}
+                      {isRefunded ? (
+                        <span
+                          className="line-through decoration-slate-400 decoration-[1.5px] text-slate-500 font-mono font-medium inline-block"
+                          title="Refunded payment"
+                        >
+                          {formatPKR(Math.abs(inv.collectedAmount || inv.paidTotal || inv.refundedAmount || inv.billingAmount || inv.total || 0))}
+                        </span>
+                      ) : (
+                        formatPKR(inv.collectedAmount ?? inv.paidTotal)
+                      )}
                     </td>
 
                     {/* Balance */}
@@ -882,15 +893,16 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
                     {/* Status */}
                     <td className="py-2.5 px-3.5 border-r border-slate-200 text-center whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${
-                          isPaid
-                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                            : isPartiallyPaid
-                            ? 'bg-amber-50 text-amber-800 border-amber-200'
-                            : isVoid
-                            ? 'bg-slate-100 text-slate-600 border border-slate-200'
-                            : 'bg-rose-50 text-rose-800 border border-rose-200'
-                        }`}
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${isRefunded
+                            ? 'bg-rose-50 text-rose-700 border-rose-300'
+                            : isPaid
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : isPartiallyPaid
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : isVoid
+                                  ? 'bg-slate-100 text-slate-600 border border-slate-200'
+                                  : 'bg-rose-50 text-rose-800 border border-rose-200'
+                          }`}
                       >
                         {inv.status}
                       </span>
@@ -908,7 +920,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
                           <Eye className="h-3.5 w-3.5" />
                           <span>View</span>
                         </button>
-                        {!isVoid && (inv.balanceDue > 0) && (
+                        {!isVoid && !isRefunded && (inv.balanceDue > 0) && (
                           <button
                             type="button"
                             onClick={() => openInvoice(inv.id, 'payment')}
@@ -919,7 +931,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
                             <span>Collect Remaining Payment</span>
                           </button>
                         )}
-                        {!isVoid && inv.paidTotal > 0 && (
+                        {!isVoid && !isRefunded && inv.paidTotal > 0 && (
                           <button
                             type="button"
                             onClick={() => openInvoice(inv.id, 'refund')}

@@ -18,7 +18,7 @@ export function invoiceTransactions<T extends Invoice>(invoices: T[]) {
       billingAmount: original ? Number(invoice.total) : 0,
       grossAmount: original ? Number(invoice.subtotal) : 0,
       discountAmount: original ? Number(invoice.discountTotal) : 0,
-      collectedAmount: receipt && (!receipt.isReversed || Number(receipt.amount) < 0) ? Number(receipt.amount) : 0,
+      collectedAmount: original && receipt ? Number(receipt.amount) : receipt && (!receipt.isReversed || Number(receipt.amount) < 0) ? Number(receipt.amount) : 0,
       transactionReceipt: receipt ?? null,
     });
     return [row(initial, true), ...receipts.filter(r => r.id !== initial?.id).map(r => row(r))];

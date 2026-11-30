@@ -38,3 +38,76 @@ export function patientBalanceDue(inv: PayerSplit, paidTotal: Decimal): Decimal 
   return diff.greaterThan(0) ? diff : new Decimal(0);
 }
 
+/**
+ * Resolves the true financial status and balance due of an invoice,
+ * taking into account any full or partial refunds / reversals.
+ */
+export function resolveInvoiceFinancialStatus(
+  inv: PayerSplit & { status?: string },
+  paidTotal: Decimal,
+  paymentReceipts?: Array<{ amount: unknown; isReversed?: boolean }>
+) {
+  const receipts = paymentReceipts || [];
+  const refundReceipts = receipts.filter((r) => r.isReversed || Number(r.amount) < 0);
+  const positiveReceipts = receipts.filter((r) => !r.isReversed && Number(r.amount) > 0);
+
+  const totalRefunded = refundReceipts.reduce(
+    (sum, r) => sum.plus(new Decimal(r.amount as any).abs()),
+    new Decimal(0)
+  );
+  const totalCollected = positiveReceipts.reduce(
+    (sum, r) => sum.plus(new Decimal(r.amount as any)),
+    new Decimal(0)
+  );
+
+  const isFullyRefunded =
+    (totalRefunded.gt(0) && (totalRefunded.gte(totalCollected) || totalRefunded.gte(inv.total))) ||
+    (inv.status === 'VOID' && totalRefunded.gt(0));
+
+  if (isFullyRefunded) {
+    return {
+      status: 'REFUNDED' as const,
+      balanceDue: new Decimal(0),
+      isRefunded: true,
+      totalRefunded,
+    };
+  }
+
+  if (inv.status === 'VOID') {
+    return {
+      status: 'VOID' as const,
+      balanceDue: new Decimal(0),
+      isRefunded: false,
+      totalRefunded,
+    };
+  }
+
+  if (totalRefunded.gt(0)) {
+    const effectiveTotal = Decimal.max(0, inv.total.minus(totalRefunded));
+    const effectivePaid = Decimal.max(0, paidTotal);
+    const balanceDue = Decimal.max(0, effectiveTotal.minus(effectivePaid));
+    const status = patientPaymentStatus(
+      {
+        ...inv,
+        total: effectiveTotal,
+        patientShare: Decimal.min(inv.patientShare, effectiveTotal),
+      },
+      effectivePaid
+    );
+    return {
+      status,
+      balanceDue,
+      isRefunded: false,
+      totalRefunded,
+    };
+  }
+
+  return {
+    status: patientPaymentStatus(inv, paidTotal),
+    balanceDue: patientBalanceDue(inv, paidTotal),
+    isRefunded: false,
+    totalRefunded: new Decimal(0),
+  };
+}
+
+
