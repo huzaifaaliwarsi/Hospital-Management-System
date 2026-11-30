@@ -11,6 +11,8 @@ import type {
   PharmacyRequestFulfillmentQuery,
 } from './admissionReports.schemas';
 
+
+
 /**
  * reporting.md §3 — the simplified 7-report Admission set (Admission
  * Reporting.pdf). Register and Discharge Clearance stay in
@@ -257,15 +259,15 @@ export const admissionSimpleReportsService = {
         ...(query.doctorStaffId ? { doctorStaffId: query.doctorStaffId } : {}),
         ...(query.wardId
           ? {
-              AND: [
-                {
-                  OR: [
-                    wardWhere(query.wardId),
-                    { bedTransfers: { some: { OR: [{ toBed: { OR: [{ wardId: query.wardId }, { room: { wardId: query.wardId } }] } }, { fromBed: { OR: [{ wardId: query.wardId }, { room: { wardId: query.wardId } }] } }] } } },
-                  ],
-                },
-              ],
-            }
+            AND: [
+              {
+                OR: [
+                  wardWhere(query.wardId),
+                  { bedTransfers: { some: { OR: [{ toBed: { OR: [{ wardId: query.wardId }, { room: { wardId: query.wardId } }] } }, { fromBed: { OR: [{ wardId: query.wardId }, { room: { wardId: query.wardId } }] } }] } } },
+                ],
+              },
+            ],
+          }
           : {}),
       },
       include: {
@@ -364,10 +366,10 @@ export const admissionSimpleReportsService = {
     const ids = admissions.map((a) => a.id);
     const invoiceReceipts = ids.length
       ? await prisma.paymentReceipt.findMany({
-          where: { isReversed: false, hospitalInvoice: { admissionRecordId: { in: ids } } },
-          select: { receiptNumber: true, collectedAt: true, hospitalInvoice: { select: { admissionRecordId: true } } },
-          orderBy: { collectedAt: 'desc' },
-        })
+        where: { isReversed: false, hospitalInvoice: { admissionRecordId: { in: ids } } },
+        select: { receiptNumber: true, collectedAt: true, hospitalInvoice: { select: { admissionRecordId: true } } },
+        orderBy: { collectedAt: 'desc' },
+      })
       : [];
     const latestInvoiceReceipt = new Map<string, { receiptNumber: string; collectedAt: Date }>();
     for (const r of invoiceReceipts) {

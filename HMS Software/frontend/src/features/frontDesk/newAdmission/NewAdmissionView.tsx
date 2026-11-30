@@ -1,3 +1,4 @@
+import { registerFrontdeskPanelPatient } from '../../../services/frontdeskPanelRegistration';
 import type { PanelMembershipDetails } from '../../../types/patient';
 import { doctorsForEncounter, rmosForEncounter } from '../../../utils/doctorAvailability';
 import { formatDateISO, getHospitalCurrentDate, formatDisplayDate } from '../../../utils/dateConstants';
@@ -419,10 +420,6 @@ export const NewAdmissionView: React.FC = () => {
     const ageNum = Number(age);
     if (!age.trim() || isNaN(ageNum) || ageNum < 0 || ageNum > 130) { showValidationError('Please enter a valid age in years.'); return; }
     if (payerType === 'Corporate / Panel') {
-      if (!selectedExistingPatient?.panelId) {
-        showValidationError('Front Desk cannot register new panel patients. Please search and select an existing verified panel patient from the registry above, or contact Super Admin / Admin.');
-        return;
-      }
       if (!panelId) { showValidationError('Please select a Corporate Panel.'); return; }
       if (corporatePanels.find(p => p.id === panelId)?.memberIdRequired && !panelMemberId.trim()) {
         showValidationError('Panel Member ID / Card Number is required.'); return;
@@ -430,7 +427,7 @@ export const NewAdmissionView: React.FC = () => {
       if (corporatePanels.find(p => p.id === panelId)?.authorizationRequired && !authorizationNumber.trim()) {
         showValidationError('Authorization / Guarantee Number is required by this company before admission.'); return;
       }
-      if (selectedExistingPatient.status !== 'ACTIVE') {
+      if (selectedExistingPatient && selectedExistingPatient.status !== 'ACTIVE') {
         showValidationError(`This panel patient's membership is ${selectedExistingPatient.status} — cannot admit against an inactive registry record.`);
         return;
       }
@@ -447,12 +444,17 @@ export const NewAdmissionView: React.FC = () => {
       let activePatient: { id: string; payerType: PayerType };
 
       if (payerType === 'Corporate / Panel') {
-        if (!selectedExistingPatient) {
-          showValidationError('Front Desk cannot register new panel patients. Please search and select an existing verified panel patient.');
-          setIsSaving(false);
-          return;
+        let panelPatient = selectedExistingPatient;
+        if (!panelPatient) {
+          const birthYear = new Date().getFullYear() - Math.max(0, Math.floor(ageNum));
+          panelPatient = await registerFrontdeskPanelPatient({
+            fullName: fullName.trim(), fatherGuardianName: fatherGuardianName.trim(),
+            dateOfBirth: `${birthYear}-01-01`, age: ageNum, gender, primaryPhone,
+            guardianRelation, guardianCnic, addressLine1: address.trim(), panelId, panelMemberId, ...membershipDetails,
+          });
+          setSelectedExistingPatient(panelPatient);
         }
-        activePatient = { id: selectedExistingPatient.id, payerType: 'Corporate / Panel' };
+        activePatient = { id: panelPatient.id, payerType: 'Corporate / Panel' };
       } else if (selectedExistingPatient && !selectedExistingPatient.panelId) {
         activePatient = { id: selectedExistingPatient.id, payerType: 'Self Pay' };
       } else {
@@ -1326,7 +1328,7 @@ export const NewAdmissionView: React.FC = () => {
                 {selectedExistingPatient
                   ? `Existing Patient (${selectedExistingPatient.mrNumber})`
                   : payerType === 'Corporate / Panel'
-                  ? 'Search Required (Panel)'
+                  ? 'New or Existing Panel Patient'
                   : 'Admission Slip Details'}
               </span>
             </div>
@@ -1338,8 +1340,8 @@ export const NewAdmissionView: React.FC = () => {
                 autoFocus
                 label="Patient Full Name"
                 required
-                disabled={payerType === 'Corporate / Panel'}
-                placeholder={payerType === 'Corporate / Panel' ? (selectedExistingPatient ? selectedExistingPatient.fullName : 'Search and select panel patient above') : "Patient's legal name"}
+                disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
+                placeholder={payerType === 'Corporate / Panel' ? (selectedExistingPatient ? selectedExistingPatient.fullName : 'Enter patient details or search above') : "Patient's legal name"}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value.toUpperCase())}
                 onKeyDown={handleEnterNext}
@@ -1349,8 +1351,8 @@ export const NewAdmissionView: React.FC = () => {
                   <TextInput
                     label="Guardian Name"
                     required
-                    disabled={payerType === 'Corporate / Panel'}
-                    placeholder={payerType === 'Corporate / Panel' ? (selectedExistingPatient ? (selectedExistingPatient.guardianName || 'N/A') : 'Search and select panel patient above') : 'Father / Guardian name'}
+                    disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
+                    placeholder={payerType === 'Corporate / Panel' ? (selectedExistingPatient ? (selectedExistingPatient.guardianName || 'N/A') : 'Enter patient details or search above') : 'Father / Guardian name'}
                     value={fatherGuardianName}
                     onChange={(e) => setFatherGuardianName(e.target.value.toUpperCase())}
                     onKeyDown={handleEnterNext}
@@ -1360,7 +1362,7 @@ export const NewAdmissionView: React.FC = () => {
                   <Select
                     label="Relation"
                     required
-                    disabled={payerType === 'Corporate / Panel'}
+                    disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
                     options={[
                       { label: 'Relation', value: '' },
                       ...GUARDIAN_RELATIONS.map((r) => ({ label: r, value: r })),
@@ -1379,7 +1381,7 @@ export const NewAdmissionView: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <CNICInput
                 label="Father / Guardian CNIC"
-                disabled={payerType === 'Corporate / Panel'}
+                disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
                 placeholder="XXXXX-XXXXXXX-X"
                 value={guardianCnic}
                 onChange={(e) => setGuardianCnic(e.target.value)}
@@ -1388,8 +1390,8 @@ export const NewAdmissionView: React.FC = () => {
               <PhoneInput
                 label="Contact Phone"
                 required
-                disabled={payerType === 'Corporate / Panel'}
-                placeholder={payerType === 'Corporate / Panel' ? (selectedExistingPatient ? selectedExistingPatient.phone : 'Auto-filled from registry') : '0300-1234567'}
+                disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
+                placeholder={payerType === 'Corporate / Panel' ? (selectedExistingPatient ? selectedExistingPatient.phone : 'Enter details or search existing patient') : '0300-1234567'}
                 value={primaryPhone}
                 onChange={(e) => setPrimaryPhone(e.target.value)}
                 onKeyDown={handleEnterNext}
@@ -1402,7 +1404,7 @@ export const NewAdmissionView: React.FC = () => {
                 <TextInput
                   label="Age (Years)"
                   required
-                  disabled={payerType === 'Corporate / Panel'}
+                  disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
                   type="number"
                   min="0"
                   max="130"
@@ -1425,7 +1427,7 @@ export const NewAdmissionView: React.FC = () => {
                         type="button"
                         tabIndex={isSelected ? 0 : -1}
                         data-nav-item={isSelected ? 'true' : undefined}
-                        disabled={payerType === 'Corporate / Panel'}
+                        disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
                         onClick={() => setGender(g)}
                         onKeyDown={(e) => {
                           if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
@@ -1478,8 +1480,8 @@ export const NewAdmissionView: React.FC = () => {
             {/* Residential Address */}
             <TextInput
               label="Residential Address"
-              disabled={payerType === 'Corporate / Panel'}
-              placeholder={payerType === 'Corporate / Panel' ? (selectedExistingPatient ? (selectedExistingPatient.addressLine1 || 'N/A') : 'Auto-filled from registry') : 'e.g. Landhi Hospital Karachi'}
+              disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
+              placeholder={payerType === 'Corporate / Panel' ? (selectedExistingPatient ? (selectedExistingPatient.addressLine1 || 'N/A') : 'Enter details or search existing patient') : 'e.g. Landhi Hospital Karachi'}
               value={address}
               onChange={(e) => setAddress(e.target.value.toUpperCase())}
               onKeyDown={handleEnterNext}
@@ -1497,7 +1499,7 @@ export const NewAdmissionView: React.FC = () => {
                   <Select
                     label="Corporate Panel"
                     required
-                    disabled={true}
+                    disabled={!!selectedExistingPatient}
                     options={[
                       { label: '-- Select Corporate Panel --', value: '' },
                       ...corporatePanels.map((p) => ({ label: `${p.name} (${p.code})`, value: p.id })),
@@ -1505,13 +1507,13 @@ export const NewAdmissionView: React.FC = () => {
                     value={panelId}
                     onChange={(e) => setPanelId(e.target.value)}
                     onKeyDown={handleSelectKeyDown}
-                    hint={selectedExistingPatient ? "From the patient's registry record." : "Select patient above."}
+                    hint={selectedExistingPatient ? "From the patient's registry record." : "Select a panel for the new patient."}
                   />
                   <TextInput
                     label={corporatePanels.find(p => p.id === panelId)?.memberIdLabel || 'Panel Member ID / Card #'}
                     required={corporatePanels.find(p => p.id === panelId)?.memberIdRequired}
-                    disabled={true}
-                    placeholder="Auto-filled from registry"
+                    disabled={!!selectedExistingPatient}
+                    placeholder="Enter details or search existing patient"
                     value={panelMemberId}
                     onChange={(e) => setPanelMemberId(e.target.value.toUpperCase())}
                     onKeyDown={handleEnterNext}

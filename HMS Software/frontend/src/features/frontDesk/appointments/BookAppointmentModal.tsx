@@ -1,3 +1,4 @@
+import { registerFrontdeskPanelPatient } from '../../../services/frontdeskPanelRegistration';
 import type { PanelMembershipDetails } from '../../../types/patient';
 import { doctorsForEncounter } from '../../../utils/doctorAvailability';
 import { formatDateISO, getHospitalCurrentDate } from '../../../utils/dateConstants';
@@ -12,6 +13,7 @@ import {
   Calendar,
   Wallet,
   User,
+  Search,
 } from 'lucide-react';
 import { Modal } from '../../../components/common/Modal';
 import { Select, TextInput, Textarea, NumberInput, Toggle, CNICInput } from '../../../components/forms/FormControls';
@@ -172,6 +174,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
   const [panelMemberId, setPanelMemberId] = useState('');
   const [membershipDetails, setMembershipDetails] = useState<PanelMembershipDetails>({});
   const [selectedExistingPatient, setSelectedExistingPatient] = useState<PanelPatientSearchResult | null>(null);
+  const [isSearchingExisting, setIsSearchingExisting] = useState(false);
 
   const handleUseExistingPatient = (match: PanelPatientSearchResult) => {
     setFullName(match.fullName.toUpperCase());
@@ -183,9 +186,13 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
     }
     setGender((match.gender as PatientGender) || 'Male');
     setCnic(match.cnicOrPassport || '');
-    setPanelId(match.panelId);
-    setPanelMemberId(match.panelMemberId || '');
+    if (match.panelId) {
+      setPayerType('Corporate / Panel');
+      setPanelId(match.panelId);
+      setPanelMemberId(match.panelMemberId || '');
+    }
     setSelectedExistingPatient(match);
+    setIsSearchingExisting(false);
   };
 
   const handleClearExistingPatient = () => {
@@ -405,10 +412,6 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
 
     // Corporate / Panel validation
     if (payerType === 'Corporate / Panel') {
-      if (!selectedExistingPatient) {
-        setFormError('Front Desk cannot register new panel patients. Please search and select an existing verified panel patient above, or contact Super Admin / Admin.');
-        return;
-      }
       if (!panelId) {
         setFormError('Please select a Corporate Panel company.');
         return;
@@ -446,14 +449,21 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
       const computedDob = `${birthYear}-01-01`;
 
       let finalPanelPatientId: string | undefined = undefined;
+      let finalSelfPayEncounterId: string | undefined = undefined;
 
       if (payerType === 'Corporate / Panel') {
-        if (!selectedExistingPatient?.id) {
-          setFormError('Front Desk cannot register new panel patients. Please search and select an existing verified panel patient.');
-          setIsSaving(false);
-          return;
+        let panelPatient = selectedExistingPatient;
+        if (!panelPatient) {
+          panelPatient = await registerFrontdeskPanelPatient({
+            fullName: fullName.trim().toUpperCase(), fatherGuardianName: fatherGuardianName.trim().toUpperCase(),
+            dateOfBirth: computedDob, age: ageNum, gender, primaryPhone,
+            cnic, panelId, panelMemberId, ...membershipDetails,
+          });
+          setSelectedExistingPatient(panelPatient);
         }
-        finalPanelPatientId = selectedExistingPatient.id;
+        finalPanelPatientId = panelPatient.id;
+      } else if (selectedExistingPatient?.id && !selectedExistingPatient.panelId) {
+        finalSelfPayEncounterId = selectedExistingPatient.id;
       }
 
       const userNotes = notes.trim();
@@ -463,8 +473,9 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
 
       await appointmentsApiService.bookAppointment({
         panelPatientId: finalPanelPatientId,
+        selfPayEncounterId: finalSelfPayEncounterId,
         newSelfPayPatient:
-          payerType === 'Self Pay'
+          payerType === 'Self Pay' && !finalSelfPayEncounterId
             ? {
                 fullName: fullName.trim().toUpperCase(),
                 guardianName: fatherGuardianName.trim().toUpperCase() || undefined,
@@ -623,45 +634,64 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
 
               {/* 2. Patient Demographics Form (All fields auto-capitalized + Enter advances) */}
               <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3.5">
-                <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 flex-wrap gap-2">
                   <span className="text-xs font-bold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
                     <User className="h-3.5 w-3.5 text-[#08775A]" /> 2. Patient Information
                   </span>
-                  <span className={`text-[10.5px] font-semibold px-2 py-0.5 rounded ${
-                    selectedExistingPatient
-                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                      : payerType === 'Corporate / Panel'
-                      ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                      : 'bg-slate-100 text-slate-500'
-                  }`}>
-                    {selectedExistingPatient
-                      ? `From Panel Registry (${selectedExistingPatient.mrNumber})`
-                      : payerType === 'Corporate / Panel'
-                      ? 'Search Required (Panel)'
-                      : 'Fast Entry'}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {!selectedExistingPatient && (
+                      <button
+                        type="button"
+                        onClick={() => setIsSearchingExisting(!isSearchingExisting)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border transition-all cursor-pointer shadow-2xs ${
+                          isSearchingExisting || payerType === 'Corporate / Panel'
+                            ? 'bg-[#effaf5] border-[#c2e7db] text-[#08775A]'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                        title="Search existing patient by Name, MR Number, Phone, or CNIC"
+                      >
+                        <Search className="h-3.5 w-3.5 text-[#08775A]" />
+                        <span>{isSearchingExisting ? 'Manual Entry' : 'Search Existing Patient'}</span>
+                      </button>
+                    )}
+                    <span className={`text-[10.5px] font-semibold px-2 py-0.5 rounded ${
+                      selectedExistingPatient
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : payerType === 'Corporate / Panel'
+                        ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                        : 'bg-slate-100 text-slate-500'
+                    }`}>
+                      {selectedExistingPatient
+                        ? `From Registry (${selectedExistingPatient.mrNumber})`
+                        : payerType === 'Corporate / Panel'
+                        ? 'New or Existing Panel Patient'
+                        : 'Fast Entry'}
+                    </span>
+                  </div>
                 </div>
 
-                {/* Corporate / Panel Search Section */}
-                {payerType === 'Corporate / Panel' && (
-                  <>
+                {/* Patient Search Section (Available for Panel or when user clicks "Search Existing Patient" or has selected a patient) */}
+                {(payerType === 'Corporate / Panel' || isSearchingExisting || selectedExistingPatient) && (
+                  <div className="space-y-2">
                     <PanelPatientSearchSection
                       selectedPatient={selectedExistingPatient}
                       onSelectPatient={handleUseExistingPatient}
                       onClearPatient={handleClearExistingPatient}
+                      mode={payerType === 'Corporate / Panel' ? 'PANEL' : 'ALL'}
+                      placeholder="Search existing patient by Name, MR Number, Phone (03xx), or CNIC..."
                     />
-                    {!selectedExistingPatient && (
+                    {!selectedExistingPatient && payerType === 'Corporate / Panel' && (
                       <div className="p-3 bg-amber-50/90 border border-amber-200 rounded-lg text-xs text-amber-950 flex items-start gap-2.5 animate-in fade-in">
                         <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
                         <div>
-                          <p className="font-semibold text-amber-950">Panel Patient Search Required</p>
+                          <p className="font-semibold text-amber-950">New or Existing Panel Patient</p>
                           <p className="text-amber-800 text-[11px] mt-0.5">
-                            Front Desk can only search and select pre-registered panel patients. New panel patient registration is restricted to <strong>Super Admin</strong> and <strong>Admin</strong>.
+                            Search an existing patient, or enter patient details and select a panel to register a new patient.
                           </p>
                         </div>
                       </div>
                     )}
-                  </>
+                  </div>
                 )}
 
                 {/* Full Name & Father / Guardian */}
@@ -671,8 +701,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
                     autoFocus={!isReschedule}
                     label="Patient Full Name"
                     required
-                    disabled={payerType === 'Corporate / Panel'}
-                    placeholder={payerType === 'Corporate / Panel' ? (selectedExistingPatient ? selectedExistingPatient.fullName : 'Search and select panel patient above') : "Patient's legal name"}
+                    disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
+                    placeholder={payerType === 'Corporate / Panel' ? (selectedExistingPatient ? selectedExistingPatient.fullName : 'Enter patient details or search above') : "Patient's legal name"}
                     className="uppercase"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value.toUpperCase())}
@@ -681,8 +711,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
                   <TextInput
                     label="Father / Guardian Name"
                     required
-                    disabled={payerType === 'Corporate / Panel'}
-                    placeholder={payerType === 'Corporate / Panel' ? (selectedExistingPatient ? (selectedExistingPatient.guardianName || 'N/A') : 'Search and select panel patient above') : 'Father / Husband / Guardian'}
+                    disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
+                    placeholder={payerType === 'Corporate / Panel' ? (selectedExistingPatient ? (selectedExistingPatient.guardianName || 'N/A') : 'Enter patient details or search above') : 'Father / Husband / Guardian'}
                     className="uppercase"
                     value={fatherGuardianName}
                     onChange={(e) => setFatherGuardianName(e.target.value.toUpperCase())}
@@ -695,8 +725,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
                   <TextInput
                     label="Contact Phone"
                     required
-                    disabled={payerType === 'Corporate / Panel'}
-                    placeholder={payerType === 'Corporate / Panel' ? (selectedExistingPatient ? selectedExistingPatient.phone : 'Auto-filled from registry') : '0300-1234567'}
+                    disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
+                    placeholder={payerType === 'Corporate / Panel' ? (selectedExistingPatient ? selectedExistingPatient.phone : 'Enter details or search existing patient') : '0300-1234567'}
                     value={primaryPhone}
                     onChange={(e) => setPrimaryPhone(e.target.value)}
                     onKeyDown={handleEnterNext}
@@ -704,7 +734,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
                   <TextInput
                     label="Age (Years)"
                     required
-                    disabled={payerType === 'Corporate / Panel'}
+                    disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
                     type="number"
                     min="0"
                     max="130"
@@ -715,7 +745,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
                   />
                   <CNICInput
                     label="CNIC (optional)"
-                    disabled={payerType === 'Corporate / Panel'}
+                    disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
                     placeholder="XXXXX-XXXXXXX-X"
                     value={cnic}
                     onChange={(e) => setCnic(e.target.value)}
@@ -733,7 +763,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
                       <button
                         key={g}
                         type="button"
-                        disabled={payerType === 'Corporate / Panel'}
+                        disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
                         onClick={() => setGender(g)}
                         className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all ${
                           payerType === 'Corporate / Panel' ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'
@@ -760,7 +790,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
                       <Select
                         label="Corporate Panel"
                         required
-                        disabled={true}
+                        disabled={!!selectedExistingPatient}
                         options={[
                           { label: '-- Select Corporate Panel --', value: '' },
                           ...corporatePanels.map((p) => ({ label: `${p.name} (${p.code})`, value: p.id })),
@@ -777,13 +807,13 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
                         onBlur={() => {
                           panelDropdownOpenRef.current = false;
                         }}
-                        hint={selectedExistingPatient ? "Populated from the selected panel patient's registry record." : "Select patient above."}
+                        hint={selectedExistingPatient ? "Populated from the selected panel patient's registry record." : "Select a panel for the new patient."}
                       />
                       <TextInput
                         label={corporatePanels.find(p => p.id === panelId)?.memberIdLabel || 'Panel Member ID / Card #'}
                         required={corporatePanels.find(p => p.id === panelId)?.memberIdRequired}
-                        disabled={true}
-                        placeholder="Auto-filled from registry"
+                        disabled={!!selectedExistingPatient}
+                        placeholder="Enter details or search existing patient"
                         className="uppercase"
                         value={panelMemberId}
                         onChange={(e) => setPanelMemberId(e.target.value.toUpperCase())}
