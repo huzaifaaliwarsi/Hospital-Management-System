@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Decimal } from '@prisma/client/runtime/library';
 
 // Mock prisma client
@@ -133,6 +133,9 @@ describe('Phase 4: Front Desk Billing, Appointments & Doctor Commission Engine',
   const serviceRateId = 'service-rate-789';
 
   beforeEach(() => {
+    // Billing fixtures have daytime master shifts; never depend on wall-clock time.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-05T05:00:00Z'));
     vi.clearAllMocks();
     (prisma.invoiceLineItem.findMany as any).mockResolvedValue([]);
     (prisma.hospitalInvoice.findMany as any).mockResolvedValue([]);
@@ -142,6 +145,7 @@ describe('Phase 4: Front Desk Billing, Appointments & Doctor Commission Engine',
     });
     (prisma.portalUser.findUniqueOrThrow as any).mockResolvedValue({ role: 'FRONT_DESK_BILLING' });
   });
+  afterEach(() => vi.useRealTimers());
 
   describe('1. Appointments Flow & Advance Collection (§4.6, D16 p.8)', () => {
     it('books an appointment with advance payment and logs cashier physical cash', async () => {

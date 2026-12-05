@@ -36,7 +36,7 @@ router.get(
 
 router.get(
   '/overview-sales-summary',
-  view,
+  viewManagement,
   validate({ query: fds.overviewSalesSummaryQuerySchema }),
   asyncHandler(dashboardController.getOverviewSalesSummary),
 );

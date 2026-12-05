@@ -16759,14 +16759,14 @@ var require_object_inspect = __commonJS({
     var gPO = (typeof Reflect === "function" ? Reflect.getPrototypeOf : Object.getPrototypeOf) || ([].__proto__ === Array.prototype ? function(O) {
       return O.__proto__;
     } : null);
-    function addNumericSeparator(num, str) {
-      if (num === Infinity || num === -Infinity || num !== num || num && num > -1e3 && num < 1e3 || $test.call(/e/, str)) {
+    function addNumericSeparator(num2, str) {
+      if (num2 === Infinity || num2 === -Infinity || num2 !== num2 || num2 && num2 > -1e3 && num2 < 1e3 || $test.call(/e/, str)) {
         return str;
       }
       var sepRegex = /[0-9](?=(?:[0-9]{3})+(?![0-9]))/g;
-      if (typeof num === "number") {
-        var int = num < 0 ? -$floor(-num) : $floor(num);
-        if (int !== num) {
+      if (typeof num2 === "number") {
+        var int = num2 < 0 ? -$floor(-num2) : $floor(num2);
+        if (int !== num2) {
           var intStr = String(int);
           var dec = $slice.call(str, intStr.length + 1);
           return $replace.call(intStr, sepRegex, "$&_") + "." + $replace.call($replace.call(dec, /([0-9]{3})/g, "$&_"), /_$/, "");
@@ -28576,9 +28576,9 @@ var require_semver = __commonJS({
         } else {
           this.prerelease = m[4].split(".").map((id) => {
             if (/^[0-9]+$/.test(id)) {
-              const num = +id;
-              if (num >= 0 && num < MAX_SAFE_INTEGER) {
-                return num;
+              const num2 = +id;
+              if (num2 >= 0 && num2 < MAX_SAFE_INTEGER) {
+                return num2;
               }
             }
             return id;
@@ -31354,9 +31354,9 @@ function serviceSelectionWhere(filters = {}) {
     } }
   };
   if (providerType === "INTERNAL" && !filters.departmentId && !filters.outsourcedProviderId) {
-    const department2 = where.department;
+    const department3 = where.department;
     delete where.department;
-    where.OR = [{ department: department2 }, { departmentId: null, isDefaultEncounterService: true }];
+    where.OR = [{ department: department3 }, { departmentId: null, isDefaultEncounterService: true }];
   }
   return where;
 }
@@ -31372,10 +31372,10 @@ function assertSelectableService(service, selection = {}) {
 }
 async function validateServiceMaster(tx, data) {
   if (!data.departmentId) throw new ValidationError("A service requires a department");
-  const department2 = await tx.department.findUnique({ where: { id: data.departmentId }, include: { outsourcedProvider: true } });
-  if (!department2?.isActive || department2.pharmacyRelated || department2.departmentType === "PHARMACY") throw new ValidationError("Select an active non-pharmacy department");
-  const providerType = data.providerType ?? department2.fulfillmentOwnership;
-  if (providerType !== department2.fulfillmentOwnership || providerType === "OUTSOURCED" && !department2.outsourcedProvider?.isActive) throw new ValidationError("Provider must match the department configuration");
+  const department3 = await tx.department.findUnique({ where: { id: data.departmentId }, include: { outsourcedProvider: true } });
+  if (!department3?.isActive || department3.pharmacyRelated || department3.departmentType === "PHARMACY") throw new ValidationError("Select an active non-pharmacy department");
+  const providerType = data.providerType ?? department3.fulfillmentOwnership;
+  if (providerType !== department3.fulfillmentOwnership || providerType === "OUTSOURCED" && !department3.outsourcedProvider?.isActive) throw new ValidationError("Provider must match the department configuration");
   if (/^(SRV-PHARMACY|ROOM-ACC|WARD-PRICE|WARD-FIXED)$/i.test(data.code ?? "") || /^(pharmacy|medicine|medication|consultation|accommodation|room \/ bed)$/i.test(data.category ?? "") || /(consultation|doctor (charge|visit)|specialist fee|round fee|^(room|bed) charges?$|^pharmacy medication)/i.test(data.name ?? "")) throw new ValidationError("This charge belongs to Pharmacy, Doctor Fees or Room/Bed configuration, not Services");
   return { providerType, billingSource: providerType === "OUTSOURCED" ? "OUTSOURCED_SERVICE" : "HOSPITAL_SERVICE", selectable: true };
 }
@@ -35965,7 +35965,7 @@ function hospitalServiceDepartment(line, invoice) {
   const outsourced = line.billingSource === "OUTSOURCED_SERVICE" || line.serviceRate?.providerType === "OUTSOURCED";
   const internal = !outsourced && (line.serviceRate?.providerType === "INTERNAL" || line.billingSource !== void 0 && line.billingSource !== "PHARMACY");
   if (line.billingSource === "PHARMACY") return invoice.department ?? invoice.appointment?.department ?? invoice.admissionRecord?.department;
-  return [invoice.department, invoice.appointment?.department, invoice.admissionRecord?.department].find((department2) => department2 && (!internal || department2.fulfillmentOwnership !== "OUTSOURCED"));
+  return [invoice.department, invoice.appointment?.department, invoice.admissionRecord?.department].find((department3) => department3 && (!internal || department3.fulfillmentOwnership !== "OUTSOURCED"));
 }
 function isOutsourcedService(line, invoice) {
   if (line.billingSource === "PHARMACY") return false;
@@ -38215,13 +38215,13 @@ async function postDepartmentFixedChargeIfApplicable(tx, admissionId, department
   if (!deptId || !tx.department?.findUnique) {
     return null;
   }
-  const department2 = await tx.department.findUnique({
+  const department3 = await tx.department.findUnique({
     where: { id: deptId }
   });
-  if (!department2?.fixedPrice || Number(department2.fixedPrice) <= 0) {
+  if (!department3?.fixedPrice || Number(department3.fixedPrice) <= 0) {
     return null;
   }
-  const deptFixedRate = new import_library9.Decimal(department2.fixedPrice);
+  const deptFixedRate = new import_library9.Decimal(department3.fixedPrice);
   let invoice = existingInvoice ?? await tx.hospitalInvoice.findFirst({
     where: { admissionRecordId: admissionId, sourceType: "ADMISSION" },
     include: { lines: true }
@@ -38251,7 +38251,7 @@ async function postDepartmentFixedChargeIfApplicable(tx, admissionId, department
   }
   const serviceRate = await tx.serviceRate.findFirst({ where: { code: { in: ["DEPT-PRICE", "DEPT-FIXED", "DEPARTMENT-FEE"] } } }).catch(() => null);
   const linesList = await tx.invoiceLineItem.findMany({ where: { hospitalInvoiceId: invoice.id } });
-  const descSnapshot = `Department Fee - ${department2.name}`;
+  const descSnapshot = `Department Fee - ${department3.name}`;
   const alreadyBilled = linesList.some(
     (l) => l.descriptionSnapshot === descSnapshot || l.descriptionSnapshot === "Department Fee" || l.descriptionSnapshot && l.descriptionSnapshot.startsWith("Department Fee - ")
   );
@@ -38267,7 +38267,7 @@ async function postDepartmentFixedChargeIfApplicable(tx, admissionId, department
     panelPatient?.corporatePanel?.discountRules,
     serviceRate?.id ?? "HOSPITAL_SERVICE",
     /* @__PURE__ */ new Date(),
-    department2.id,
+    department3.id,
     new import_library9.Decimal(1),
     panelPatient
   );
@@ -42843,9 +42843,9 @@ async function generateNumericEmployeeId(attempt = 0) {
   const { rows } = await staffRepository.findMany({ pageSize: 1e3, page: 1 });
   let maxNum = 1e3;
   for (const s of rows) {
-    const num = parseInt(s.employeeId, 10);
-    if (!Number.isNaN(num) && num > maxNum) {
-      maxNum = num;
+    const num2 = parseInt(s.employeeId, 10);
+    if (!Number.isNaN(num2) && num2 > maxNum) {
+      maxNum = num2;
     }
   }
   return String(maxNum + 1 + attempt);
@@ -45121,9 +45121,9 @@ async function generateUniqueCode(model, prefix) {
     if (!row.code) continue;
     const match = row.code.match(regex);
     if (match?.[1]) {
-      const num = parseInt(match[1], 10);
-      if (!isNaN(num) && num > maxNum) {
-        maxNum = num;
+      const num2 = parseInt(match[1], 10);
+      if (!isNaN(num2) && num2 > maxNum) {
+        maxNum = num2;
       }
     }
   }
@@ -46593,14 +46593,14 @@ var setupService = {
             return existing;
           }
           if (body.paymentMethod === "CASH") await lockMainFund(tx);
-          const department2 = await tx.department.findUnique({
+          const department3 = await tx.department.findUnique({
             where: { id: body.departmentId },
             include: { outsourcedProvider: true }
           });
-          if (!department2 || department2.fulfillmentOwnership !== "OUTSOURCED" || department2.outsourcedProviderId !== body.outsourcedProviderId || !department2.outsourcedProvider?.isActive) {
+          if (!department3 || department3.fulfillmentOwnership !== "OUTSOURCED" || department3.outsourcedProviderId !== body.outsourcedProviderId || !department3.outsourcedProvider?.isActive) {
             throw new ValidationError("Select the active outsourced provider linked to this department.");
           }
-          const methods = department2.outsourcedProvider.allowedPaymentMethods;
+          const methods = department3.outsourcedProvider.allowedPaymentMethods;
           if (methods.length && !methods.includes(body.paymentMethod)) {
             throw new ValidationError("This payment method is not allowed by the provider.");
           }
@@ -46632,7 +46632,7 @@ var setupService = {
             data: {
               ...voucherBody,
               id: requestKey,
-              departmentId: department2.id,
+              departmentId: department3.id,
               eligibleRealizedAmount: eligible,
               alreadySettledAmount: settled,
               settlementAmount: amount,
@@ -46649,7 +46649,7 @@ var setupService = {
                 direction: "OUT",
                 amount,
                 type: "WITHDRAWAL",
-                note: `Provider settlement ${voucher.id} \u2014 ${department2.name}`,
+                note: `Provider settlement ${voucher.id} \u2014 ${department3.name}`,
                 performedById: settledById
               }
             });
@@ -53740,8 +53740,8 @@ var inventoryService = {
     assertUniqueItems(body.lines.map((line) => line.stockItemId));
     return prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('hms-inventory-ledger'))`;
-      const department2 = await tx.department.findUnique({ where: { id: body.departmentId } });
-      if (!department2) throw new NotFoundError("Department not found");
+      const department3 = await tx.department.findUnique({ where: { id: body.departmentId } });
+      if (!department3) throw new NotFoundError("Department not found");
       const allocatedLines = [];
       for (const line of body.lines) {
         const requestedQty = new import_library25.Decimal(line.quantity);
@@ -53762,7 +53762,7 @@ var inventoryService = {
       );
       const requisition = await tx.departmentRequisition.create({
         data: {
-          departmentId: department2.id,
+          departmentId: department3.id,
           status: "ISSUED",
           issuedById: actorId17,
           receivedByName: body.receivedByName,
@@ -54720,8 +54720,8 @@ async function requirePharmacyDepartment(tx) {
       fulfillmentOwnership: "INTERNAL"
     }
   };
-  const department2 = await tx.department.findFirst(query);
-  if (department2) return department2;
+  const department3 = await tx.department.findFirst(query);
+  if (department3) return department3;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('hms-default-pharmacy-setup'))`;
   const provisioned = await tx.department.findFirst(query);
   if (provisioned) return provisioned;
@@ -56580,154 +56580,167 @@ var cash_routes_default = router20;
 var import_express22 = __toESM(require_express2());
 
 // src/modules/reports/overviewSalesSummary.service.ts
+var import_client44 = require("@prisma/client");
 var import_library32 = require("@prisma/client/runtime/library");
 var zero2 = () => new import_library32.Decimal(0);
-function localParts2(date, timezone) {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(date);
-  const get = (type) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-  return { year: get("year"), month: get("month"), day: get("day"), hour: get("hour"), minute: get("minute"), second: get("second") };
-}
+var num = (value) => value.toNumber();
 function localDateStartUtc(date, timezone) {
-  const [year, month, day2] = date.split("-").map(Number);
-  const naive = Date.UTC(year, month - 1, day2);
+  const naive = Date.parse(date + "T00:00:00Z");
   let result = new Date(naive);
-  for (let i = 0; i < 2; i += 1) {
-    const p = localParts2(result, timezone);
-    const represented = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
-    result = new Date(naive - (represented - naive));
+  for (let i = 0; i < 4; i++) {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(result);
+    const get = (key) => Number(parts.find((p) => p.type === key)?.value);
+    const represented = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
+    if (represented === naive) break;
+    result = new Date(result.getTime() + naive - represented);
   }
   return result;
 }
-function resolveHospitalRange(query, timezone) {
-  const now = /* @__PURE__ */ new Date();
+function resolveHospitalRange(query, timezone, now = /* @__PURE__ */ new Date()) {
   const today = hospitalClock(now, timezone).date;
-  let from = today;
-  let to = today;
-  if (query.preset === "custom" && query.fromDate && query.toDate) {
+  if (query.preset === "all") return { start: null, end: now, from: "", to: today, label: "Overall (through " + today + ")" };
+  let from = today, to = today;
+  if (query.preset === "custom") {
     from = query.fromDate;
     to = query.toDate;
-  } else if (query.preset === "yesterday") {
-    from = to = addCalendarDays(today, -1);
-  } else if (query.preset === "this_week") {
-    const d = localDateStartUtc(today, timezone);
-    const day2 = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(d);
-    const offset = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(day2);
-    from = addCalendarDays(today, -(offset === 0 ? 6 : offset - 1));
-  } else if (query.preset === "this_month") {
-    from = `${today.slice(0, 7)}-01`;
+  } else if (query.preset === "yesterday") from = to = addCalendarDays(today, -1);
+  else if (query.preset === "this_week") {
+    const day2 = (/* @__PURE__ */ new Date(today + "T00:00:00Z")).getUTCDay();
+    from = addCalendarDays(today, -(day2 === 0 ? 6 : day2 - 1));
+  } else if (query.preset === "this_month") from = today.slice(0, 7) + "-01";
+  return { start: localDateStartUtc(from, timezone), end: new Date(localDateStartUtc(addCalendarDays(to, 1), timezone).getTime() - 1), from, to, label: from === to ? from : from + " to " + to };
+}
+var department2 = { select: { id: true, name: true, fulfillmentOwnership: true, outsourcedProvider: { select: { name: true } } } };
+var invoiceSelect = {
+  id: true,
+  createdAt: true,
+  status: true,
+  total: true,
+  patientShare: true,
+  panelReceivable: true,
+  panelPatientId: true,
+  corporatePanelId: true,
+  selfPayEncounterId: true,
+  department: department2,
+  appointment: { select: { department: department2 } },
+  lines: { select: {
+    id: true,
+    billingSource: true,
+    lineGross: true,
+    discountAmount: true,
+    lineNet: true,
+    patientShare: true,
+    panelReceivable: true,
+    serviceRate: { select: { providerType: true, department: department2 } }
+  } },
+  paymentReceipts: { select: { amount: true, method: true, paymentAccount: true, isReversed: true, collectedAt: true } },
+  panelRemittanceAllocations: { select: { allocatedAmount: true, panelRemittance: { select: { receivedAt: true } } } }
+};
+var hospitalAmount = (amount, invoice, basis) => allocateInvoiceAmount(amount, invoice, basis, { excludePharmacy: true }).reduce((sum2, row) => sum2.plus(row.amount), zero2());
+async function readReport(query, db) {
+  const profile = await db.hospitalProfile.findFirst({ select: { name: true, timezone: true } });
+  const timezone = profile?.timezone || DEFAULT_HOSPITAL_TIMEZONE;
+  const range = resolveHospitalRange(query, timezone);
+  const inPeriod = (d) => (!range.start || d >= range.start) && d <= range.end;
+  const payer = query.payerType === "PANEL" ? { panelPatientId: { not: null } } : query.payerType === "SELF_PAY" ? { panelPatientId: null } : {};
+  const encounter = query.encounterType === "OPD" ? { OR: [{ encounterType: "OPD" }, { sourceType: "APPOINTMENT", encounterType: null }] } : { encounterType: query.encounterType };
+  const invoices = await db.hospitalInvoice.findMany({ where: { ...encounter, ...payer, createdAt: { lte: range.end } }, select: invoiceSelect });
+  const groups = /* @__PURE__ */ new Map();
+  const warnings = /* @__PURE__ */ new Set(), patients = /* @__PURE__ */ new Set();
+  const methods = /* @__PURE__ */ new Map(), accounts = /* @__PURE__ */ new Map();
+  let gross = zero2(), discounts = zero2(), net = zero2(), difference = zero2(), collections = zero2(), refunds = zero2(), outstanding = zero2(), panelBilled = zero2(), panelRealized = zero2(), panelOutstanding2 = zero2(), advances = zero2();
+  let invoiceCount = 0, refundCount = 0, voidedInvoiceCount = 0;
+  const post = (amount, method, account) => {
+    collections = collections.plus(amount);
+    if (amount.lt(0)) {
+      refunds = refunds.plus(amount.abs());
+      refundCount++;
+    }
+    methods.set(method, (methods.get(method) ?? zero2()).plus(amount));
+    if (method !== "CASH") {
+      const label = method + ": " + (account || "Account not recorded");
+      accounts.set(label, (accounts.get(label) ?? zero2()).plus(amount));
+    }
+  };
+  for (const inv of invoices) {
+    const hospitalLines = inv.lines.filter((l) => l.billingSource !== "PHARMACY");
+    if (inv.lines.length && !hospitalLines.length) continue;
+    const receipts = inv.paymentReceipts.filter((r) => r.collectedAt <= range.end && (!r.isReversed || r.amount.lt(0)));
+    const remittances = inv.panelRemittanceAllocations.filter((a) => a.panelRemittance.receivedAt <= range.end);
+    const balance = invoiceBalance({ ...inv, paidTotal: zero2(), paymentReceipts: receipts, panelRemittanceAllocations: remittances });
+    if (query.status && (query.status === "VOID" ? inv.status !== "VOID" : balance.status !== query.status)) continue;
+    if (inPeriod(inv.createdAt)) {
+      if (inv.status === "VOID") voidedInvoiceCount++;
+      else {
+        invoiceCount++;
+        if (inv.panelPatientId) patients.add("panel:" + inv.panelPatientId);
+        else if (inv.selfPayEncounterId) patients.add("self:" + inv.selfPayEncounterId);
+        else warnings.add("Some invoices have no canonical patient identity; unique-patient count excludes those records.");
+        for (const line of hospitalLines) {
+          const d = hospitalServiceDepartment(line, inv);
+          const key = d?.id ?? "unclassified";
+          const row = groups.get(key) ?? { key, label: d?.name ?? "Unclassified / legacy", departmentId: d?.id ?? null, ownership: d?.fulfillmentOwnership ?? null, providerName: d?.outsourcedProvider?.name ?? null, grossSale: zero2(), discounts: zero2(), netSale: zero2() };
+          row.grossSale = row.grossSale.plus(line.lineGross);
+          row.discounts = row.discounts.plus(line.discountAmount);
+          row.netSale = row.netSale.plus(line.lineNet);
+          groups.set(key, row);
+          gross = gross.plus(line.lineGross);
+          discounts = discounts.plus(line.discountAmount);
+          net = net.plus(line.lineNet);
+        }
+        difference = difference.plus(inv.lines.reduce((s, l) => s.plus(l.lineNet), zero2()).minus(inv.total));
+        panelBilled = panelBilled.plus(hospitalAmount(inv.panelReceivable, inv, "panelReceivable"));
+      }
+    }
+    for (const r of receipts) if (inPeriod(r.collectedAt)) post(hospitalAmount(r.amount, inv, "patientShare"), r.method, r.paymentAccount);
+    for (const a of remittances) if (inPeriod(a.panelRemittance.receivedAt)) panelRealized = panelRealized.plus(hospitalAmount(a.allocatedAmount, inv, "panelReceivable"));
+    if (inPeriod(inv.createdAt)) {
+      outstanding = outstanding.plus(hospitalAmount(balance.patientDue, inv, "patientShare")).plus(hospitalAmount(balance.panelDue, inv, "panelReceivable"));
+      panelOutstanding2 = panelOutstanding2.plus(hospitalAmount(balance.panelDue, inv, "panelReceivable"));
+    }
+    if (inv.lines.some((l) => l.billingSource === "PHARMACY")) warnings.add("Mixed-invoice collections, refunds and balances exclude Pharmacy using canonical cent-rounded payer-share allocation; refund service attribution is unavailable.");
+    if (!inv.lines.length) warnings.add("Legacy invoices without service lines cannot provide a department billing breakdown.");
+    if (inv.status === "VOID") warnings.add("Void status is current: historical void timing cannot be reconstructed from this invoice schema.");
   }
-  const start = localDateStartUtc(from, timezone);
-  const end = new Date(localDateStartUtc(addCalendarDays(to, 1), timezone).getTime() - 1);
-  return { start, end, from, to, label: from === to ? from : `${from} to ${to}` };
-}
-function encounterWhere(encounterType) {
-  return encounterType === "OPD" ? { OR: [{ encounterType: "OPD" }, { sourceType: "APPOINTMENT", encounterType: null }] } : { encounterType };
-}
-function asNumber(value) {
-  return Number(value ?? 0);
+  if (query.encounterType === "OPD" && !query.status) {
+    const unallocated = await db.paymentReceipt.findMany({ where: {
+      hospitalInvoiceId: null,
+      appointmentId: { not: null },
+      appointment: payer,
+      collectedAt: { ...range.start ? { gte: range.start } : {}, lte: range.end },
+      OR: [{ isReversed: false }, { amount: { lt: 0 } }]
+    }, select: { amount: true, method: true, paymentAccount: true } });
+    for (const r of unallocated) {
+      post(r.amount, r.method, r.paymentAccount);
+      advances = advances.plus(r.amount);
+    }
+  }
+  if (!difference.isZero()) warnings.add("Invoice totals and service-line net snapshots do not reconcile; review legacy adjustments.");
+  warnings.add("As-of balances use receipts/remittances through period end with current invoice/line snapshots; subsequent service edits or reversals cannot be reconstructed historically.");
+  warnings.add("Unique patients counts distinct stored patient identities, not deduplicated people across separate self-pay registrations.");
+  if (query.status) warnings.add("Status filters use as-of receipt-derived financial status (current void flag); uninvoiced appointment advances are excluded.");
+  return {
+    hospitalName: profile?.name ?? "CH Sharif & Saeed Hospital",
+    reportTitle: (query.encounterType === "OBSERVATION" ? "OBS" : query.encounterType === "EMERGENCY" ? "ER" : "OPD") + " SALES SUMMARY",
+    period: { label: range.label, from: range.from, to: range.to, timezone, start: range.start?.toISOString() ?? null, end: range.end.toISOString() },
+    scope: { encounterType: query.encounterType, status: query.status ?? "ALL", payerType: query.payerType ?? "ALL", salesBasis: "INVOICE_CREATED", collectionsBasis: "RECEIPT_POSTED", outstandingBasis: "SELECTED_INVOICE_PERIOD_BALANCE_AT_END" },
+    counts: { invoiceCount, uniquePatientCount: patients.size },
+    breakdown: [...groups.values()].sort((a, b) => a.label.localeCompare(b.label)).map((r) => ({ ...r, grossSale: num(r.grossSale), discounts: num(r.discounts), netSale: num(r.netSale) })),
+    billing: { grossSale: num(gross), discounts: num(discounts), netSale: num(net), voidedInvoiceCount },
+    refunds: { postedInPeriod: num(refunds), count: refundCount, lineAllocation: "UNALLOCATED_INVOICE_LEVEL" },
+    collections: { netPosted: num(collections), unallocatedAdvances: num(advances), byMethod: [...methods].sort().map(([method, amount]) => ({ method, amount: num(amount) })), byAccount: [...accounts].sort().map(([account, amount]) => ({ account, amount: num(amount) })) },
+    panel: { receivablesBilled: num(panelBilled), realizedRemittances: num(panelRealized), outstandingAsOfEnd: num(panelOutstanding2) },
+    outstandingAsOfEnd: num(outstanding),
+    reconciliation: { lineNetDifference: num(difference), warnings: [...warnings] }
+  };
 }
 var overviewSalesSummaryService = {
-  async getReport(query) {
-    const profile = await prisma.hospitalProfile.findFirst({ select: { name: true, timezone: true } });
-    const timezone = profile?.timezone || DEFAULT_HOSPITAL_TIMEZONE;
-    const range = resolveHospitalRange(query, timezone);
-    const invoiceWhere = {
-      ...encounterWhere(query.encounterType),
-      createdAt: { gte: range.start, lte: range.end },
-      ...query.status && query.status !== "VOID" ? { status: query.status } : { status: { not: "VOID" } },
-      ...query.payerType === "PANEL" ? { panelPatientId: { not: null } } : query.payerType === "SELF_PAY" ? { panelPatientId: null } : {}
-    };
-    const asOfWhere = { ...encounterWhere(query.encounterType), createdAt: { lte: range.end }, status: { not: "VOID" }, ...query.payerType === "PANEL" ? { panelPatientId: { not: null } } : query.payerType === "SELF_PAY" ? { panelPatientId: null } : {} };
-    const [invoices, asOfInvoices, receipts, asOfReceipts, remittances] = await Promise.all([
-      prisma.hospitalInvoice.findMany({
-        where: invoiceWhere,
-        select: {
-          id: true,
-          status: true,
-          panelPatientId: true,
-          selfPayEncounterId: true,
-          panelReceivable: true,
-          total: true,
-          lines: { select: { id: true, billingSource: true, lineGross: true, discountAmount: true, lineNet: true, serviceRate: { select: { departmentId: true, name: true, department: { select: { id: true, name: true, code: true, fulfillmentOwnership: true, outsourcedProvider: { select: { name: true } } } } } } } }
-        }
-      }),
-      prisma.hospitalInvoice.findMany({ where: asOfWhere, select: { total: true, panelReceivable: true } }),
-      prisma.paymentReceipt.findMany({
-        where: { ...signedReceiptWhere, collectedAt: { gte: range.start, lte: range.end }, hospitalInvoice: { ...encounterWhere(query.encounterType), ...query.payerType === "PANEL" ? { panelPatientId: { not: null } } : query.payerType === "SELF_PAY" ? { panelPatientId: null } : {} } },
-        select: { amount: true, method: true, paymentAccount: true, isReversed: true, hospitalInvoice: { select: { status: true, lines: { select: { billingSource: true, lineNet: true } } } } }
-      }),
-      prisma.paymentReceipt.findMany({
-        where: { ...signedReceiptWhere, collectedAt: { lte: range.end }, hospitalInvoice: { ...encounterWhere(query.encounterType), ...query.payerType === "PANEL" ? { panelPatientId: { not: null } } : query.payerType === "SELF_PAY" ? { panelPatientId: null } : {} } },
-        select: { amount: true, isReversed: true, hospitalInvoice: { select: { lines: { select: { billingSource: true } } } } }
-      }),
-      prisma.panelRemittanceAllocation.findMany({
-        where: { panelRemittance: { receivedAt: { lte: range.end } }, hospitalInvoice: asOfWhere },
-        select: { allocatedAmount: true, panelRemittance: { select: { receivedAt: true } } }
-      })
-    ]);
-    const groups = /* @__PURE__ */ new Map();
-    let gross = zero2(), discounts = zero2(), net = zero2();
-    const patientIds = /* @__PURE__ */ new Set();
-    const warnings = [];
-    for (const invoice of invoices) {
-      if (invoice.panelPatientId) patientIds.add(`panel:${invoice.panelPatientId}`);
-      else if (invoice.selfPayEncounterId) patientIds.add(`selfpay:${invoice.selfPayEncounterId}`);
-      for (const line of invoice.lines) {
-        if (line.billingSource === "PHARMACY") continue;
-        const department2 = line.serviceRate?.department;
-        const key = department2?.id ?? `legacy:${line.serviceRate?.departmentId ?? "unclassified"}`;
-        const row = groups.get(key) ?? { key, label: department2?.name ?? "Unclassified / legacy", departmentId: department2?.id ?? null, ownership: department2?.fulfillmentOwnership ?? null, providerName: department2?.outsourcedProvider?.name ?? null, grossSale: zero2(), discounts: zero2(), netSale: zero2() };
-        row.grossSale = row.grossSale.plus(line.lineGross);
-        row.discounts = row.discounts.plus(line.discountAmount);
-        row.netSale = row.netSale.plus(line.lineNet);
-        groups.set(key, row);
-        gross = gross.plus(line.lineGross);
-        discounts = discounts.plus(line.discountAmount);
-        net = net.plus(line.lineNet);
-      }
-    }
-    for (const invoice of invoices) {
-      if (invoice.lines.some((line) => line.billingSource === "PHARMACY") && invoice.lines.some((line) => line.billingSource !== "PHARMACY")) warnings.push(`Invoice ${invoice.id} contains Pharmacy and hospital lines; Pharmacy lines were excluded.`);
-    }
-    const byMethod = {};
-    const byAccount = /* @__PURE__ */ new Map();
-    let refunds = zero2(), collections = zero2();
-    for (const receipt of receipts) {
-      const hasHospitalLine = receipt.hospitalInvoice?.lines.some((line) => line.billingSource !== "PHARMACY") ?? true;
-      if (!hasHospitalLine) continue;
-      const amount = receipt.amount;
-      const signed = receipt.isReversed && amount.gte(0) ? zero2() : amount;
-      if (amount.lt(0)) refunds = refunds.plus(amount.abs());
-      if (!receipt.isReversed || amount.lt(0)) collections = collections.plus(signed);
-      byMethod[receipt.method] = (byMethod[receipt.method] ?? zero2()).plus(signed);
-      if (receipt.method !== "CASH") {
-        const key = receipt.paymentAccount ?? "Legacy / account not recorded";
-        byAccount.set(key, (byAccount.get(key) ?? zero2()).plus(signed));
-      }
-    }
-    const panelReceivables = asOfInvoices.reduce((sum2, invoice) => sum2.plus(invoice.panelReceivable), zero2());
-    const realizedRemittances = remittances.reduce((sum2, row) => sum2.plus(row.allocatedAmount), zero2());
-    const asOfCollected = asOfReceipts.reduce((sum2, receipt) => {
-      const hasHospitalLine = receipt.hospitalInvoice?.lines.some((line) => line.billingSource !== "PHARMACY") ?? true;
-      if (!hasHospitalLine || receipt.isReversed && receipt.amount.gte(0)) return sum2;
-      return sum2.plus(receipt.amount);
-    }, zero2());
-    const outstanding = asOfInvoices.reduce((sum2, invoice) => sum2.plus(invoice.total), zero2()).minus(asOfCollected).minus(realizedRemittances);
-    const uniquePatientCount = patientIds.size;
-    return {
-      hospitalName: profile?.name ?? "CH Sharif & Saeed Hospital",
-      reportTitle: `${query.encounterType === "OBSERVATION" ? "OBS" : query.encounterType === "EMERGENCY" ? "ER" : "OPD"} SALES SUMMARY`,
-      period: { label: range.label, from: range.from, to: range.to, timezone, start: range.start.toISOString(), end: range.end.toISOString() },
-      scope: { encounterType: query.encounterType },
-      counts: { invoiceCount: invoices.length, uniquePatientCount },
-      breakdown: [...groups.values()].filter((row) => row.netSale.gt(0)).map((row) => ({ ...row, grossSale: asNumber(row.grossSale), discounts: asNumber(row.discounts), netSale: asNumber(row.netSale) })),
-      billing: { grossSale: asNumber(gross), discounts: asNumber(discounts), netSale: asNumber(net), voidedInvoiceCount: 0 },
-      refunds: { postedInPeriod: asNumber(refunds), count: receipts.filter((r) => r.amount.lt(0)).length, lineAllocation: "UNALLOCATED_INVOICE_LEVEL" },
-      collections: { netPosted: asNumber(collections), byMethod: Object.entries(byMethod).map(([method, amount]) => ({ method, amount: asNumber(amount) })), byAccount: [...byAccount.entries()].map(([account, amount]) => ({ account, amount: asNumber(amount) })) },
-      panel: { receivablesBilled: asNumber(panelReceivables), realizedRemittances: asNumber(realizedRemittances) },
-      outstandingAsOfEnd: Math.max(0, asNumber(outstanding)),
-      reconciliation: { lineNetDifference: asNumber(net.minus(invoices.reduce((sum2, invoice) => sum2.plus(invoice.total), zero2()))), warnings: [...warnings, ...net.minus(invoices.reduce((sum2, invoice) => sum2.plus(invoice.total), zero2())).abs().gt(0.01) ? ["Non-Pharmacy service-line net differs from invoice total; excluded Pharmacy or legacy lines may explain the difference."] : []] }
-    };
+  getReport(query, db) {
+    if (db) return readReport(query, db);
+    return prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+      return readReport(query, tx);
+    }, { isolationLevel: import_client44.Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 3e4 });
   }
 };
 
@@ -57727,9 +57740,16 @@ var billingSummaryQuerySchema = dateRangeSchema3.extend({
   departmentId: external_exports.string().uuid().optional()
 });
 var overviewSalesSummaryQuerySchema = dateRangeSchema3.extend({
+  preset: external_exports.enum(["all", "today", "yesterday", "this_week", "this_month", "custom"]).default("all"),
   encounterType: external_exports.enum(["OPD", "OBSERVATION", "EMERGENCY"]),
-  status: external_exports.enum(["UNPAID", "PARTIALLY_PAID", "PAID", "VOID"]).optional(),
+  status: external_exports.enum(["UNPAID", "PARTIALLY_PAID", "PAID", "VOID", "REFUNDED"]).optional(),
   payerType: external_exports.enum(["SELF_PAY", "PANEL"]).optional()
+}).superRefine((value, ctx) => {
+  if (value.preset !== "custom") return;
+  const valid = (date) => !!date && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
+  if (!valid(value.fromDate) || !valid(value.toDate) || value.fromDate > value.toDate) {
+    ctx.addIssue({ code: external_exports.ZodIssueCode.custom, message: "Custom range requires valid From/To dates in ascending order." });
+  }
 });
 
 // src/modules/reports/admissionReports.service.ts
@@ -59111,12 +59131,12 @@ async function readPeriod(range, departmentId, readLedger) {
   let totalOutsourcedBilling = 0;
   for (const line of lines) {
     const inv = line.hospitalInvoice;
-    const department2 = hospitalServiceDepartment(line, inv);
-    if (departmentId && department2?.id !== departmentId) continue;
+    const department3 = hospitalServiceDepartment(line, inv);
+    if (departmentId && department3?.id !== departmentId) continue;
     const base = {
       date: line.createdAt.toISOString(),
       reference: inv.invoiceNumber,
-      department: department2?.name || "Unassigned",
+      department: department3?.name || "Unassigned",
       description: line.descriptionSnapshot || line.serviceRate?.name || "Hospital service",
       actor: inv.createdByUser?.displayName || inv.createdByUser?.username || inv.createdById || "Unassigned",
       status: inv.status,
@@ -59136,7 +59156,7 @@ async function readPeriod(range, departmentId, readLedger) {
     if (isOutsourced) {
       const net2 = Number(line.lineNet);
       totalOutsourcedBilling += net2;
-      const deptId = department2?.id || "unassigned-outsourced";
+      const deptId = department3?.id || "unassigned-outsourced";
       outsourcedBillingByDept.set(deptId, (outsourcedBillingByDept.get(deptId) || 0) + net2);
       entries.push({
         ...base,
@@ -59372,7 +59392,7 @@ function projectM01Invoice(source, start, end, filters = {}) {
   if (filters.departmentId && !departments.some((d) => d.departmentId === filters.departmentId) || !earned && !periodPayments.length) return { outstanding, row: null, collectionRows: [] };
   const earnedAmount = (key, fallback) => source.lines.length ? earnedLines.filter((l) => !filters.departmentId || hospitalServiceDepartment(l, source)?.id === filters.departmentId).reduce((s, l) => s + Number(l[key]), 0) : earned ? scoped(fallback, "lineNet") : 0;
   const hospitalLines = earnedLines.filter((l) => isInternalHospitalEarning(l, source) && (!filters.departmentId || hospitalServiceDepartment(l, source)?.id === filters.departmentId));
-  const hospitalAmount = (key) => hospitalLines.reduce((s, l) => s + Number(l[key]), 0);
+  const hospitalAmount2 = (key) => hospitalLines.reduce((s, l) => s + Number(l[key]), 0);
   const status = inv.status === "VOID" ? "VOID" : asOf.balance.due.lte(0) ? "PAID" : Number(asOf.balance.collected) > 0 ? "PARTIALLY_PAID" : "UNPAID";
   const row = {
     id: `inv-${inv.id}`,
@@ -59392,7 +59412,7 @@ function projectM01Invoice(source, start, end, filters = {}) {
     grossBilling: earnedAmount("lineGross", inv.subtotal),
     discountCredit: earnedAmount("discountAmount", inv.discountTotal),
     tax: 0,
-    netRevenue: hospitalAmount("lineNet"),
+    netRevenue: hospitalAmount2("lineNet"),
     collectionsReceived: periodPayments.reduce((s, p) => s + p.amount, 0),
     recognizedExpense: 0,
     expensePaid: 0,
@@ -59405,8 +59425,8 @@ function projectM01Invoice(source, start, end, filters = {}) {
       invoiceDate: inv.createdAt.toISOString(),
       serviceType: inv.encounterType || inv.sourceType,
       doctor: inv.doctor?.fullName || "Unassigned",
-      hospitalGrossBilling: hospitalAmount("lineGross"),
-      hospitalDiscounts: hospitalAmount("discountAmount"),
+      hospitalGrossBilling: hospitalAmount2("lineGross"),
+      hospitalDiscounts: hospitalAmount2("discountAmount"),
       cutoff: end.toISOString(),
       totalAppliedPayments: payments.reduce((s, p) => s + p.amount, 0),
       netInvoiceAmount: scoped(inv.total, "lineNet"),
@@ -59456,7 +59476,7 @@ function projectM01Invoice(source, start, end, filters = {}) {
 var import_library40 = require("@prisma/client/runtime/library");
 
 // src/modules/expenses/expenses.service.ts
-var import_client52 = require("@prisma/client");
+var import_client53 = require("@prisma/client");
 var userSelect = { select: { id: true, displayName: true, username: true } };
 var expenseInclude = {
   department: { select: { id: true, name: true } },
@@ -59469,7 +59489,7 @@ function toData(body) {
   return {
     expenseDate: toDateOnly(body.expenseDate),
     category: body.category,
-    amount: new import_client52.Prisma.Decimal(body.amount),
+    amount: new import_client53.Prisma.Decimal(body.amount),
     paymentMethod: body.paymentMethod,
     paidTo: body.paidTo,
     reference: body.reference ?? null,
@@ -59568,7 +59588,7 @@ var expensesService = {
       },
       _sum: { amount: true }
     });
-    return agg?._sum?.amount ?? new import_client52.Prisma.Decimal(0);
+    return agg?._sum?.amount ?? new import_client53.Prisma.Decimal(0);
   }
 };
 
@@ -61333,7 +61353,7 @@ var managementReportsService = {
       });
     }
     for (const release of pharmacyReleases) {
-      const department2 = release.settlement.pharmacyCharge.admissionRecord.department;
+      const department3 = release.settlement.pharmacyCharge.admissionRecord.department;
       allItems.push({
         id: "pharmacy-release-" + release.id,
         date: release.releasedAt.toISOString(),
@@ -61342,8 +61362,8 @@ var managementReportsService = {
         typeLabel: "Pharmacy Settlement",
         patientPayeeDescription: "Pharmacy settlement " + release.settlement.settlementNumber + " / PKR " + release.amount.toFixed(2),
         encounterInvoiceRef: release.settlement.pharmacyInvoiceNumber,
-        departmentId: department2.id,
-        department: department2.name,
+        departmentId: department3.id,
+        department: department3.name,
         portalUserId: release.releasedById,
         portalUser: userName2(release.releasedByUser) || "Admin",
         portal: release.releasedByUser.role === "SUPER_ADMIN" ? "Super Admin" : "Admin",
@@ -62235,7 +62255,7 @@ router21.get(
 );
 router21.get(
   "/overview-sales-summary",
-  view16,
+  viewManagement,
   validate({ query: overviewSalesSummaryQuerySchema }),
   asyncHandler(dashboardController.getOverviewSalesSummary)
 );

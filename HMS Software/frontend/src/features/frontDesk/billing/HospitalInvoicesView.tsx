@@ -37,7 +37,8 @@ import {
 } from '../../../utils/dateConstants';
 import { useToast } from '../../../context/ToastContext';
 import { queryClient, queryKeys } from '../../../queryClient';
-import { downloadThermalSalesSummaryPdf, fetchOverviewSalesSummary, printThermalSalesSummary, type OverviewEncounterType } from '../../../services/overviewSalesSummaryService';
+import { downloadThermalSalesSummaryPdf, fetchOverviewSalesSummary, printThermalSalesSummary, overviewDateKey, overviewDateParams, type OverviewEncounterType } from '../../../services/overviewSalesSummaryService';
+import { useHospitalProfile } from '../../../services/hospitalProfileService';
 
 export type CareQueueFilter = 'ALL' | 'OPD' | 'ER' | 'OBS' | 'ADM' | 'CUSTOM';
 export type PayerFilter = 'ALL' | 'SELF_PAY' | 'PANEL';
@@ -104,6 +105,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
   }, [initialQueueFilter, encounterTypeFilter]);
 
   const toast = useToast();
+  const hospitalProfile = useHospitalProfile();
 
   // Filter States
   const [activeQueue, setActiveQueue] = useState<CareQueueFilter>(resolvedInitialQueue);
@@ -221,6 +223,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
   // Helper to get local date string YYYY-MM-DD
   const getLocalDateString = (isoString?: string): string => {
     if (!isoString) return '';
+    if (overviewEncounterType) return overviewDateKey(isoString, hospitalProfile.timezone);
     const d = new Date(isoString);
     if (isNaN(d.getTime())) return '';
     const year = d.getFullYear();
@@ -254,6 +257,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
 
       // 5. Custom Date Range filter
       const invDateStr = getLocalDateString(inv.transactionAtIso || inv.createdAtIso);
+      if (overviewEncounterType && (startDate || endDate) && !invDateStr) return false;
       if (startDate && invDateStr && invDateStr < startDate) return false;
       if (endDate && invDateStr && invDateStr > endDate) return false;
 
@@ -284,7 +288,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
       const diff = new Date(a.transactionAtIso || a.createdAtIso).getTime() - new Date(b.transactionAtIso || b.createdAtIso).getTime();
       return (sortDirection === 'asc' ? 1 : -1) * (diff || (a.transactionId || a.id).localeCompare(b.transactionId || b.id));
     });
-  }, [invoices, activeQueue, isOutstandingOnly, statusFilter, payerFilter, startDate, endDate, searchTerm, sortDirection]);
+  }, [invoices, activeQueue, isOutstandingOnly, statusFilter, payerFilter, startDate, endDate, searchTerm, sortDirection, overviewEncounterType, hospitalProfile.timezone]);
 
   // Summary Metrics of filtered data
   const metrics = useMemo(() => {
@@ -296,13 +300,15 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
         acc.totalDiscount += i.discountAmount ?? i.discountTotal;
         acc.totalBilled += i.billingAmount ?? i.total;
         acc.totalPaid += i.collectedAmount ?? i.paidTotal;
-        if (!seen.has(i.id)) acc.totalDue += i.balanceDue;
+        const invoiceDate = getLocalDateString(i.createdAtIso);
+        const inInvoicePeriod = (!startDate || invoiceDate >= startDate) && (!endDate || invoiceDate <= endDate);
+        if (!seen.has(i.id) && (!overviewEncounterType || inInvoicePeriod)) acc.totalDue += i.balanceDue;
         seen.add(i.id);
         return acc;
       },
       { totalInvoices: 0, totalGross: 0, totalDiscount: 0, totalBilled: 0, totalPaid: 0, totalDue: 0 }
     );
-  }, [filteredInvoices]);
+  }, [filteredInvoices, overviewEncounterType, startDate, endDate, hospitalProfile.timezone]);
 
   const hasActiveFilters =
     activeQueue !== 'ALL' ||
@@ -314,7 +320,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
     isOutstandingOnly !== outstandingOnly;
 
   const resetAllFilters = () => {
-    setActiveQueue('ALL');
+    setActiveQueue(overviewEncounterType ? resolvedInitialQueue : 'ALL');
     setSearchTerm('');
     setStatusFilter('ALL');
     setPayerFilter('ALL');
@@ -324,18 +330,21 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
   };
 
   const handleSetToday = () => {
-    const todayStr = formatDateISO(getHospitalCurrentDate());
+    const todayStr = overviewEncounterType ? overviewDateKey(new Date(), hospitalProfile.timezone) : formatDateISO(getHospitalCurrentDate());
     setStartDate(todayStr);
     setEndDate(todayStr);
   };
 
   const loadOverviewSummary = async () => {
     if (!overviewEncounterType) return null;
+    const expectedQueue = overviewEncounterType === 'OBSERVATION' ? 'OBS' : overviewEncounterType === 'EMERGENCY' ? 'ER' : 'OPD';
+    if (activeQueue !== expectedQueue) throw new Error(`Select the ${expectedQueue} queue to generate this Overview summary.`);
+    const dateParams = overviewDateParams(startDate, endDate);
+    if (searchTerm.trim() || isOutstandingOnly) throw new Error('Clear search and Outstanding-only filters before generating the full financial summary.');
     setIsSummaryLoading(true);
     try {
       return await fetchOverviewSalesSummary({
-        preset: startDate && endDate ? 'custom' : 'today',
-        ...(startDate && endDate ? { fromDate: startDate, toDate: endDate } : {}),
+        ...dateParams,
         encounterType: overviewEncounterType,
         ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
         ...(payerFilter !== 'ALL' ? { payerType: payerFilter } : {}),

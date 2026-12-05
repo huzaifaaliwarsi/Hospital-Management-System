@@ -100,8 +100,16 @@ export const billingSummaryQuerySchema = dateRangeSchema.extend({
 export type BillingSummaryQuery = z.infer<typeof billingSummaryQuerySchema>;
 
 export const overviewSalesSummaryQuerySchema = dateRangeSchema.extend({
+  preset: z.enum(['all', 'today', 'yesterday', 'this_week', 'this_month', 'custom']).default('all'),
   encounterType: z.enum(['OPD', 'OBSERVATION', 'EMERGENCY']),
-  status: z.enum(['UNPAID', 'PARTIALLY_PAID', 'PAID', 'VOID']).optional(),
+  status: z.enum(['UNPAID', 'PARTIALLY_PAID', 'PAID', 'VOID', 'REFUNDED']).optional(),
   payerType: z.enum(['SELF_PAY', 'PANEL']).optional(),
+}).superRefine((value, ctx) => {
+  if (value.preset !== 'custom') return;
+  const valid = (date?: string) => !!date && /^\d{4}-\d{2}-\d{2}$/.test(date)
+    && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
+  if (!valid(value.fromDate) || !valid(value.toDate) || value.fromDate! > value.toDate!) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Custom range requires valid From/To dates in ascending order.' });
+  }
 });
 export type OverviewSalesSummaryQuery = z.infer<typeof overviewSalesSummaryQuerySchema>;

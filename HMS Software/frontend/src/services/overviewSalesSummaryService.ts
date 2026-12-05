@@ -1,9 +1,20 @@
 import { jsPDF } from 'jspdf';
-import apiClient from './apiClient';
 
 export type OverviewEncounterType = 'OPD' | 'OBSERVATION' | 'EMERGENCY';
+export function overviewDateKey(value: string | Date, timezone = 'Asia/Karachi'): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  let zone = timezone;
+  try { new Intl.DateTimeFormat('en', { timeZone: zone }); } catch { zone = 'Asia/Karachi'; }
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+  return ['year', 'month', 'day'].map(key => parts.find(p => p.type === key)!.value).join('-');
+}
+export function overviewDateParams(fromDate: string, toDate: string): Pick<OverviewSummaryParams, 'preset' | 'fromDate' | 'toDate'> {
+  if (Boolean(fromDate) !== Boolean(toDate)) throw new Error('Select both From and To dates for the sales summary.');
+  return fromDate && toDate ? { preset: 'custom', fromDate, toDate } : { preset: 'all' };
+}
 export type OverviewSummaryParams = {
-  preset: 'today' | 'yesterday' | 'this_week' | 'this_month' | 'custom';
+  preset: 'all' | 'today' | 'yesterday' | 'this_week' | 'this_month' | 'custom';
   fromDate?: string;
   toDate?: string;
   encounterType: OverviewEncounterType;
@@ -13,20 +24,21 @@ export type OverviewSummaryParams = {
 export interface OverviewSalesSummary {
   hospitalName: string;
   reportTitle: string;
-  period: { label: string; from: string; to: string; timezone: string; start: string; end: string };
-  scope: { encounterType: OverviewEncounterType };
+  period: { label: string; from: string; to: string; timezone: string; start: string | null; end: string };
+  scope: { encounterType: OverviewEncounterType; status?: string; payerType?: string };
   counts: { invoiceCount: number; uniquePatientCount: number };
   breakdown: Array<{ key: string; label: string; departmentId: string | null; ownership: string | null; providerName: string | null; grossSale: number; discounts: number; netSale: number }>;
   billing: { grossSale: number; discounts: number; netSale: number; voidedInvoiceCount: number };
   refunds: { postedInPeriod: number; count: number; lineAllocation: string };
-  collections: { netPosted: number; byMethod: Array<{ method: string; amount: number }>; byAccount: Array<{ account: string; amount: number }> };
-  panel: { receivablesBilled: number; realizedRemittances: number };
+  collections: { netPosted: number; unallocatedAdvances?: number; byMethod: Array<{ method: string; amount: number }>; byAccount: Array<{ account: string; amount: number }> };
+  panel: { receivablesBilled: number; realizedRemittances: number; outstandingAsOfEnd?: number };
   outstandingAsOfEnd: number;
   reconciliation: { lineNetDifference: number; warnings: string[] };
 }
 
 const n = (value: any) => Number(value ?? 0);
 export async function fetchOverviewSalesSummary(params: OverviewSummaryParams): Promise<OverviewSalesSummary> {
+  const { default: apiClient } = await import('./apiClient');
   const response = await apiClient.get<{ data: OverviewSalesSummary }>('/reports/overview-sales-summary', { params });
   const d = response.data.data;
   return {
@@ -34,8 +46,8 @@ export async function fetchOverviewSalesSummary(params: OverviewSummaryParams): 
     counts: { invoiceCount: n(d.counts?.invoiceCount), uniquePatientCount: n(d.counts?.uniquePatientCount) },
     billing: { ...d.billing, grossSale: n(d.billing?.grossSale), discounts: n(d.billing?.discounts), netSale: n(d.billing?.netSale), voidedInvoiceCount: n(d.billing?.voidedInvoiceCount) },
     refunds: { ...d.refunds, postedInPeriod: n(d.refunds?.postedInPeriod), count: n(d.refunds?.count) },
-    collections: { netPosted: n(d.collections?.netPosted), byMethod: (d.collections?.byMethod || []).map((x: any) => ({ ...x, amount: n(x.amount) })), byAccount: (d.collections?.byAccount || []).map((x: any) => ({ ...x, amount: n(x.amount) })) },
-    panel: { receivablesBilled: n(d.panel?.receivablesBilled), realizedRemittances: n(d.panel?.realizedRemittances) },
+    collections: { unallocatedAdvances: n(d.collections?.unallocatedAdvances), netPosted: n(d.collections?.netPosted), byMethod: (d.collections?.byMethod || []).map((x: any) => ({ ...x, amount: n(x.amount) })), byAccount: (d.collections?.byAccount || []).map((x: any) => ({ ...x, amount: n(x.amount) })) },
+    panel: { outstandingAsOfEnd: n(d.panel?.outstandingAsOfEnd), receivablesBilled: n(d.panel?.receivablesBilled), realizedRemittances: n(d.panel?.realizedRemittances) },
     outstandingAsOfEnd: n(d.outstandingAsOfEnd),
     breakdown: (d.breakdown || []).map((x: any) => ({ ...x, grossSale: n(x.grossSale), discounts: n(x.discounts), netSale: n(x.netSale) })),
   };
@@ -45,27 +57,91 @@ export function money(value: number) { return `PKR ${Number(value || 0).toLocale
 function esc(value: unknown) { return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'); }
 function shortMethod(value: string) { return value === 'ONLINE' ? 'Online' : value.charAt(0) + value.slice(1).toLowerCase(); }
 
+
+export type SummaryRow = { label: string; value?: string; heading?: boolean };
+/** Single normalized receipt model: no independent PDF/print financial calculations. */
+export function salesSummaryRows(d: OverviewSalesSummary): SummaryRow[] {
+  const rows: SummaryRow[] = [
+    { label: d.hospitalName, heading: true }, { label: d.reportTitle, heading: true },
+    { label: d.period.label + ' - ' + d.period.timezone },
+    { label: 'Status: ' + (d.scope.status || 'ALL') + ' / Payer: ' + (d.scope.payerType || 'ALL') },
+    { label: 'Invoices', value: String(d.counts.invoiceCount) },
+    { label: 'Unique Patient Identities', value: String(d.counts.uniquePatientCount) },
+    { label: 'SERVICE / DEPARTMENT (NET)', heading: true },
+    ...d.breakdown.map(r => ({ label: r.label + (r.providerName ? ' (' + r.providerName + ')' : ''), value: money(r.netSale) })),
+  ];
+  if (!d.breakdown.length) rows.push({ label: 'No billed services', value: money(0) });
+  rows.push(
+    { label: 'Gross Billed', value: money(d.billing.grossSale) },
+    { label: 'Discounts', value: money(d.billing.discounts) },
+    { label: 'Net Billed', value: money(d.billing.netSale), heading: true },
+    { label: 'Refunds Posted (unallocated)', value: money(d.refunds.postedInPeriod) },
+    { label: 'Net Patient Collections', value: money(d.collections.netPosted), heading: true },
+    { label: 'Uninvoiced Advances (included)', value: money(d.collections.unallocatedAdvances || 0) },
+    { label: 'Selected Invoices Outstanding', value: money(d.outstandingAsOfEnd) },
+    { label: 'PAYMENT METHODS (NET)', heading: true },
+    ...d.collections.byMethod.map(r => ({ label: shortMethod(r.method), value: money(r.amount) })),
+  );
+  if (!d.collections.byMethod.length) rows.push({ label: 'No collections', value: money(0) });
+  if (d.collections.byAccount.length) rows.push({ label: 'ACCOUNT DETAIL (included above)', heading: true }, ...d.collections.byAccount.map(r => ({ label: r.account, value: money(r.amount) })));
+  rows.push(
+    { label: 'Panel Receivables Billed', value: money(d.panel.receivablesBilled) },
+    { label: 'Panel Realized in Period', value: money(d.panel.realizedRemittances) },
+    { label: 'Selected Invoices Panel Due', value: money(d.panel.outstandingAsOfEnd || 0) },
+    { label: 'Sales and outstanding: invoices created in selected period; balances at period end. Collections/refunds and panel realization: posting date, including payments for earlier invoices.' },
+    { label: 'RECONCILIATION NOTES', heading: true }, ...d.reconciliation.warnings.map(label => ({ label })),
+    { label: 'Hospital Billing Summary', heading: true },
+  );
+  return rows;
+}
+function layoutRows(data: OverviewSalesSummary) {
+  const pdf = new jsPDF({ unit: 'mm', format: [80, 280] });
+  const rows = salesSummaryRows(data).map(row => {
+    pdf.setFont('courier', row.heading ? 'bold' : 'normal'); pdf.setFontSize(8);
+    const amountWidth = row.value ? Math.min(40, pdf.getTextWidth(row.value) + 2) : 0;
+    const lines = pdf.splitTextToSize(row.label, 72 - amountWidth) as string[];
+    return { ...row, lines, height: Math.max(1, lines.length) * 3.5 + 1.5 };
+  });
+  return { rows, height: Math.min(280, Math.max(80, 12 + rows.reduce((s,r) => s + r.height, 0))) };
+}
 export function thermalSalesSummaryHtml(data: OverviewSalesSummary) {
-  const groups = data.breakdown.map((row) => `<tr><td>${esc(row.label)}${row.providerName ? ` <small>(${esc(row.providerName)})</small>` : ''}</td><td class="amount">${money(row.netSale)}</td></tr>`).join('');
-  const methods = data.collections.byMethod.map((row) => `<tr><td>${esc(shortMethod(row.method))}</td><td class="amount">${money(row.amount)}</td></tr>`).join('');
-  const accounts = data.collections.byAccount.map((row) => `<tr><td>Account: ${esc(row.account)}</td><td class="amount">${money(row.amount)}</td></tr>`).join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(data.reportTitle)}</title><style>@page{size:80mm auto;margin:0}*{box-sizing:border-box}html,body{width:76mm;margin:0 auto;background:#fff;color:#000;font:10px "Courier New",monospace}body{padding:3mm 2mm 4mm}.center{text-align:center}.title{font-weight:700;font-size:13px;margin:2mm 0}.muted{font-size:9px}.rule{border-top:1px dashed #000;margin:2mm 0}table{width:100%;border-collapse:collapse}td{padding:1mm 0;vertical-align:top}td.amount{text-align:right;white-space:nowrap;padding-left:2mm}small{font-size:8px}.label{font-weight:700}.total td{font-weight:700;font-size:11px;padding-top:1.5mm}.footer{text-align:center;margin-top:4mm;font-size:8px}@media print{.no-print{display:none}}</style></head><body><div class="center label">${esc(data.hospitalName)}</div><div class="center title">${esc(data.reportTitle)}</div><div class="center muted">${esc(data.period.label)} · ${esc(data.period.timezone)}</div><div class="rule"></div><table><tr><td>Encounters / Invoices</td><td class="amount">${data.counts.invoiceCount}</td></tr><tr><td>Unique Patients</td><td class="amount">${data.counts.uniquePatientCount}</td></tr></table><div class="rule"></div><div class="label">SERVICE / DEPARTMENT</div><table>${groups || '<tr><td>No billed services</td><td class="amount">PKR 0.00</td></tr>'}</table><div class="rule"></div><table><tr><td>Gross Billed</td><td class="amount">${money(data.billing.grossSale)}</td></tr><tr><td>Discounts</td><td class="amount">${money(data.billing.discounts)}</td></tr><tr class="total"><td>Net Billed</td><td class="amount">${money(data.billing.netSale)}</td></tr><tr><td>Refunds Posted</td><td class="amount">${money(data.refunds.postedInPeriod)}</td></tr><tr class="total"><td>Net Collections</td><td class="amount">${money(data.collections.netPosted)}</td></tr><tr><td>Outstanding @ End</td><td class="amount">${money(data.outstandingAsOfEnd)}</td></tr></table><div class="rule"></div><div class="label">PAYMENT METHODS</div><table>${methods || '<tr><td>No collections</td><td class="amount">PKR 0.00</td></tr>'}${accounts}</table><div class="rule"></div><table><tr><td>Panel Receivables Billed</td><td class="amount">${money(data.panel.receivablesBilled)}</td></tr><tr><td>Panel Realized</td><td class="amount">${money(data.panel.realizedRemittances)}</td></tr></table><div class="footer">Hospital Billing Summary<br>Generated ${new Date().toLocaleString('en-PK', { timeZone: data.period.timezone })}</div></body></html>`;
+  const { height } = layoutRows(data);
+  const rows = salesSummaryRows(data).map(row => '<tr' + (row.heading ? ' class="heading"' : '') + '><td' + (row.value === undefined ? ' colspan="2"' : '') + '>' + esc(row.label) + '</td>' + (row.value === undefined ? '' : '<td class="amount">' + esc(row.value) + '</td>') + '</tr>').join('');
+  return '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(data.reportTitle) + '</title><style>'
+    + '@page{size:80mm ' + height + 'mm;margin:4mm}*{box-sizing:border-box}html,body{width:72mm;margin:0;background:white;color:black;font:8pt "Courier New",monospace}table{width:100%;border-collapse:collapse;table-layout:auto}tr{break-inside:avoid}td{padding:0.75mm 0;vertical-align:top;overflow-wrap:anywhere}td.amount{text-align:right;white-space:nowrap;padding-left:2mm}.heading{font-weight:bold;border-top:1px dashed black}.heading td{padding-top:1.5mm}'
+    + '</style></head><body><table>' + rows + '</table></body></html>';
 }
-
 export function printThermalSalesSummary(data: OverviewSalesSummary) {
-  const existing = document.getElementById('thermal-sales-summary-print'); existing?.remove();
-  const iframe = document.createElement('iframe'); iframe.id = 'thermal-sales-summary-print'; Object.assign(iframe.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0', visibility: 'hidden' }); document.body.appendChild(iframe);
-  const doc = iframe.contentDocument; if (!doc) return;
+  document.getElementById('thermal-sales-summary-print')?.remove();
+  const iframe = document.createElement('iframe'); iframe.id = 'thermal-sales-summary-print';
+  Object.assign(iframe.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0', visibility: 'hidden' });
+  document.body.appendChild(iframe);
+  const doc = iframe.contentDocument; if (!doc) { iframe.remove(); return; }
   doc.open(); doc.write(thermalSalesSummaryHtml(data)); doc.close();
-  setTimeout(() => { iframe.contentWindow?.focus(); iframe.contentWindow?.print(); }, 200);
+  setTimeout(async () => {
+    await doc.fonts?.ready;
+    if (!iframe.isConnected) return;
+    iframe.contentWindow?.focus(); iframe.contentWindow?.print();
+  }, 200);
 }
-
+export function createThermalSalesSummaryPdf(data: OverviewSalesSummary) {
+  const { rows, height } = layoutRows(data);
+  const pdf = new jsPDF({ unit: 'mm', format: [80, height] });
+  let y = 7;
+  for (const row of rows) {
+    // Keep ordinary department labels with their amount across page boundaries.
+    if (row.height <= height - 12 && y + row.height > height - 5) { pdf.addPage([80, height]); y = 7; }
+    pdf.setFont('courier', row.heading ? 'bold' : 'normal'); pdf.setFontSize(8);
+    for (let i = 0; i < row.lines.length; i++) {
+      if (y > height - 5) { pdf.addPage([80, height]); y = 7; }
+      pdf.text(row.lines[i], 4, y);
+      if (i === 0 && row.value !== undefined) pdf.text(row.value, 76, y, { align: 'right' });
+      y += 3.5;
+    }
+    y += 1.5;
+  }
+  return pdf;
+}
 export function downloadThermalSalesSummaryPdf(data: OverviewSalesSummary) {
-  const lineCount = Math.max(22, 14 + data.breakdown.length * 2 + data.collections.byMethod.length + data.collections.byAccount.length);
-  const pdf = new jsPDF({ unit: 'mm', format: [80, lineCount * 4.2] });
-  const left = 4; const right = 76; let y = 7;
-  const line = (label: string, value?: string, bold = false) => { pdf.setFont('courier', bold ? 'bold' : 'normal'); pdf.setFontSize(bold ? 9 : 8); pdf.text(label, left, y); if (value) pdf.text(value, right, y, { align: 'right' }); y += 4.2; };
-  pdf.setFont('courier', 'bold'); pdf.setFontSize(9); pdf.text(data.hospitalName.slice(0, 38), 40, y, { align: 'center' }); y += 4.5; pdf.setFontSize(10); pdf.text(data.reportTitle, 40, y, { align: 'center' }); y += 4.2; pdf.setFont('courier', 'normal'); pdf.setFontSize(7); pdf.text(`${data.period.label} · ${data.period.timezone}`, 40, y, { align: 'center' }); y += 5; pdf.line(left, y, right, y); y += 4;
-  line('Encounters / Invoices', String(data.counts.invoiceCount)); line('Unique Patients', String(data.counts.uniquePatientCount)); y += 1; line('SERVICE / DEPARTMENT', undefined, true);
-  for (const row of data.breakdown) line(row.label.slice(0, 30), money(row.netSale)); if (!data.breakdown.length) line('No billed services', money(0)); y += 1; line('Gross Billed', money(data.billing.grossSale)); line('Discounts', money(data.billing.discounts)); line('Net Billed', money(data.billing.netSale), true); line('Refunds Posted', money(data.refunds.postedInPeriod)); line('Net Collections', money(data.collections.netPosted), true); line('Outstanding @ End', money(data.outstandingAsOfEnd)); y += 1; line('PAYMENT METHODS', undefined, true); for (const row of data.collections.byMethod) line(shortMethod(row.method), money(row.amount)); for (const row of data.collections.byAccount) line(`Account: ${row.account}`.slice(0, 30), money(row.amount)); y += 1; line('Panel Receivables Billed', money(data.panel.receivablesBilled)); line('Panel Realized', money(data.panel.realizedRemittances)); y += 3; pdf.setFontSize(7); pdf.text('Hospital Billing Summary', 40, y, { align: 'center' }); pdf.save(`${data.reportTitle.replace(/[^A-Z0-9]+/gi, '_')}_${data.period.from}.pdf`);
+  createThermalSalesSummaryPdf(data).save(data.reportTitle.replace(/[^A-Z0-9]+/gi, '_') + '_' + (data.period.from || 'overall') + '.pdf');
 }
