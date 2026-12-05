@@ -84,6 +84,9 @@ export interface AppointmentRecord {
   queueNumber?: string | null;
   queueSequence?: number | null;
   queueDate?: string | null;
+  queueShiftId?: string | null;
+  queueShiftCode?: string | null;
+  queueShiftName?: string | null;
 
   /** Parsed out of the `notes` free-text convention `appointments.service.ts` appends to (best-effort display only). */
   cancellationReason: string;
@@ -136,6 +139,9 @@ function toAppointmentRecord(raw: Record<string, any>): AppointmentRecord {
     queueNumber: raw.queueNumber || invoice?.queueNumber || null,
     queueSequence: raw.queueSequence || invoice?.queueSequence || null,
     queueDate: raw.queueDate || invoice?.queueDate ? String(raw.queueDate || invoice?.queueDate).slice(0, 10) : null,
+    queueShiftId: raw.queueShiftId || invoice?.queueShiftId || null,
+    queueShiftCode: raw.queueShiftCode || invoice?.queueShiftCode || null,
+    queueShiftName: raw.queueShiftName || invoice?.queueShiftName || null,
     panelId: raw.panelPatient?.corporatePanel?.id || '',
     panelName: raw.panelPatient?.corporatePanel?.organizationName || '',
     panelMembershipActive: isPanel ? patient?.status === 'ACTIVE' : true,
@@ -299,7 +305,7 @@ export const appointmentsApiService = {
     }
   },
 
-  async checkInAppointment(id: string, payload: CheckInAppointmentPayload): Promise<{ appointment: AppointmentRecord; invoiceId: string | null; queueNumber: string | null }> {
+  async checkInAppointment(id: string, payload: CheckInAppointmentPayload): Promise<{ appointment: AppointmentRecord; invoiceId: string | null; queueNumber: string | null; queueShiftName: string | null }> {
     try {
       const res = await apiClient.post<{ data: { appointment: Record<string, any>; invoice: Record<string, any> } }>(
         `/appointments/${id}/check-in`,
@@ -311,6 +317,7 @@ export const appointmentsApiService = {
         appointment: toAppointmentRecord(res.data.data.appointment),
         invoiceId: res.data.data.invoice?.id || null,
         queueNumber: res.data.data.invoice?.queueNumber || res.data.data.appointment?.queueNumber || null,
+        queueShiftName: res.data.data.invoice?.queueShiftName || res.data.data.appointment?.queueShiftName || null,
       };
     } catch (err) {
       throw new Error(toErrorMessage(err));

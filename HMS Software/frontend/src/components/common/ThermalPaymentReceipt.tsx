@@ -30,6 +30,7 @@ export interface ThermalReceiptData {
   encounterType: 'OPD' | 'EMERGENCY' | 'OBSERVATION' | 'CUSTOM' | 'ADMISSION' | string;
   encounterRef?: string;
   tokenNumber?: string | null;
+  queueShiftName?: string | null;
   mrNumber?: string;
   patientName: string;
   patientAge?: number | string | null;
@@ -299,6 +300,7 @@ export function buildThermalReceiptData(
     encounterRef: invoice.sourceType,
     // Queue / Token Number from database (strictly excluded for IPD / Admission and Custom Billing)
     tokenNumber: (isIpd || encType === 'CUSTOM') ? null : (invoice.queueNumber || null),
+    queueShiftName: (isIpd || encType === 'CUSTOM') ? null : (invoice.queueShiftName || null),
     mrNumber: invoice.patientMr || '—',
     patientName: invoice.patientName || 'Patient',
     patientAge: options?.patientAge ?? invoice.patientAge ?? null,
@@ -597,6 +599,7 @@ export function generateThermalReceiptHtml(
   <div class="token-box">
     <div class="token-title">Queue / Token Number</div>
     <div class="token-num">${escapeHtml(data.tokenNumber || '')}</div>
+    ${data.queueShiftName ? `<div class="token-title">${escapeHtml(data.queueShiftName)} Shift</div>` : ''}
   </div>
   <div class="divider"></div>
   ` : ''}
@@ -923,6 +926,11 @@ export const ThermalPaymentReceipt: React.FC<ThermalPaymentReceiptProps> = ({
             <div className="text-2xl font-bold tracking-widest text-black mt-0.5 leading-none">
               {receipt.tokenNumber}
             </div>
+            {receipt.queueShiftName && (
+              <div className="text-[10px] font-bold uppercase tracking-wider text-black mt-1">
+                {receipt.queueShiftName} Shift
+              </div>
+            )}
           </div>
         )}
 

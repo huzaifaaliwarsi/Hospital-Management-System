@@ -179,6 +179,22 @@ export const ShiftManagementView: React.FC = () => {
     }
   };
 
+  const handleDeleteShift = async (shift: Shift) => {
+    const confirmed = window.confirm(
+      `Delete shift "${shift.name}" (${shift.code})? Only an inactive shift with no staff assignments, tokens, or counters can be deleted. Historical records are never deleted.`
+    );
+    if (!confirmed) return;
+
+    try {
+      await ShiftService.deleteShift(shift.id, currentUser);
+      toast.success(`Shift "${shift.name}" was deleted.`, 'Shift Deleted');
+      await refreshShifts();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to delete shift';
+      toast.error(message, 'Delete Failed');
+    }
+  };
+
   // Exports
   const handleExportPDF = async () => {
     setExportDropdownOpen(false);
@@ -348,6 +364,7 @@ export const ShiftManagementView: React.FC = () => {
         onEdit={handleOpenEdit}
         onDuplicate={handleOpenDuplicate}
         onToggleStatus={handleOpenStatusToggle}
+        onDelete={handleDeleteShift}
         onAddNew={handleOpenAdd}
         onClearFilters={() => setFilters(initialFilters)}
         onExportExcel={handleExportExcel}

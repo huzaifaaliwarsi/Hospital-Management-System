@@ -31421,10 +31421,19 @@ async function assertPanelCreditLimitChange(tx, corporatePanelId, limit) {
 }
 
 // src/shared/hospitalClock.ts
-function hospitalClock(now = /* @__PURE__ */ new Date()) {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+var DEFAULT_HOSPITAL_TIMEZONE = "Asia/Karachi";
+function hospitalClock(now = /* @__PURE__ */ new Date(), timezone = DEFAULT_HOSPITAL_TIMEZONE) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
   const get = (type) => parts.find((p) => p.type === type).value;
   return { date: `${get("year")}-${get("month")}-${get("day")}`, minutes: Number(get("hour")) * 60 + Number(get("minute")) };
+}
+function addCalendarDays(date, days) {
+  const value = /* @__PURE__ */ new Date(`${date}T12:00:00.000Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+function dateOnlyUtc(date) {
+  return /* @__PURE__ */ new Date(`${date}T00:00:00.000Z`);
 }
 function postingTimeMinutes(value) {
   const match = typeof value === "string" && /^(\d{1,2}):(\d{2})(?: (AM|PM))?$/i.exec(value);
@@ -37930,6 +37939,77 @@ async function generateExpenseNumber(tx) {
   const prefix = `EXP-${currentYear2()}-`;
   return generateSequentialId(tx, "expense", "expenseNumber", prefix, 4);
 }
+function minutesOf(value) {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!match) throw new Error(`Invalid token shift time: ${value}`);
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) throw new Error(`Invalid token shift time: ${value}`);
+  return hour * 60 + minute;
+}
+function validateMasterShiftSchedule(shifts) {
+  const active = shifts.filter((shift) => shift.isActive !== false);
+  if (active.length === 0) throw new Error("No active master shifts are configured for token registration");
+  const occupied = new Array(24 * 60).fill(false);
+  for (const shift of active) {
+    const start = minutesOf(shift.startTime);
+    const end = minutesOf(shift.endTime);
+    if (start === end) throw new Error(`Token shift ${shift.code} cannot run for 24 hours`);
+    let minute = start;
+    do {
+      if (occupied[minute]) throw new Error("Token shifts cannot overlap");
+      occupied[minute] = true;
+      minute = (minute + 1) % (24 * 60);
+    } while (minute !== end);
+  }
+}
+function containsMinute(shift, minute) {
+  const start = minutesOf(shift.startTime);
+  const end = minutesOf(shift.endTime);
+  if (start < end) return minute >= start && minute < end;
+  return minute >= start || minute < end;
+}
+function resolveMasterShift(shifts, now, timezone = DEFAULT_HOSPITAL_TIMEZONE) {
+  validateMasterShiftSchedule(shifts);
+  const local = hospitalClock(now, timezone);
+  const active = shifts.filter((shift2) => shift2.isActive !== false);
+  const shift = active.find((candidate) => containsMinute(candidate, local.minutes));
+  if (!shift) throw new Error(`No applicable active master shift for ${local.date} at ${String(Math.floor(local.minutes / 60)).padStart(2, "0")}:${String(local.minutes % 60).padStart(2, "0")} in ${timezone}`);
+  const start = minutesOf(shift.startTime);
+  const end = minutesOf(shift.endTime);
+  const crossesMidnight = end <= start;
+  const businessDate = crossesMidnight && local.minutes < end ? addCalendarDays(local.date, -1) : local.date;
+  return { shift, localDate: local.date, businessDate, crossesMidnight };
+}
+async function getHospitalTimezone(db) {
+  if (typeof db?.hospitalProfile?.findFirst !== "function") return DEFAULT_HOSPITAL_TIMEZONE;
+  try {
+    const row = await db.hospitalProfile.findFirst({ select: { timezone: true } });
+    return row?.timezone || DEFAULT_HOSPITAL_TIMEZONE;
+  } catch {
+    return DEFAULT_HOSPITAL_TIMEZONE;
+  }
+}
+async function loadMasterShifts(db) {
+  if (typeof db?.shift?.findMany !== "function") {
+    throw new Error("Master shift configuration is unavailable; refusing token allocation");
+  }
+  const rows = await db.shift.findMany({
+    where: { isActive: true },
+    orderBy: [{ startTime: "asc" }, { id: "asc" }],
+    select: { id: true, code: true, name: true, startTime: true, endTime: true, isActive: true }
+  });
+  const shifts = rows.map((row) => ({
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    startTime: row.startTime,
+    endTime: row.endTime,
+    isActive: row.isActive
+  }));
+  validateMasterShiftSchedule(shifts);
+  return shifts;
+}
 function getQueuePrefix(encounterType) {
   const norm = String(encounterType || "").toUpperCase();
   if (norm === "OPD") return "OPD-";
@@ -37952,64 +38032,41 @@ async function generateQueueToken(encounterType, tx, targetDate) {
   }
   const db = tx || prisma;
   const d = targetDate || /* @__PURE__ */ new Date();
-  const dateStr = d.toISOString().slice(0, 10);
-  const queueDate = /* @__PURE__ */ new Date(`${dateStr}T00:00:00.000Z`);
-  let sequence = 1;
-  if (typeof db?.dailyQueueSequence?.upsert === "function") {
-    try {
-      const record = await db.dailyQueueSequence.upsert({
-        where: {
-          encounterType_date: {
-            encounterType: normType,
-            date: queueDate
-          }
-        },
-        create: {
-          encounterType: normType,
-          date: queueDate,
-          lastSequence: 1
-        },
-        update: {
-          lastSequence: {
-            increment: 1
-          }
-        },
-        select: {
-          lastSequence: true
-        }
-      });
-      sequence = record.lastSequence;
-    } catch {
-      sequence = await fallbackSequenceLookup(db, normType, queueDate);
-    }
-  } else {
-    sequence = await fallbackSequenceLookup(db, normType, queueDate);
+  const timezone = await getHospitalTimezone(db);
+  const shifts = await loadMasterShifts(db);
+  const resolved = resolveMasterShift(shifts, d, timezone);
+  const queueDate = dateOnlyUtc(resolved.businessDate);
+  if (typeof db?.shiftQueueSequence?.upsert !== "function") {
+    throw new Error("Shift queue counter is unavailable; refusing unsafe token allocation");
   }
+  const record = await db.shiftQueueSequence.upsert({
+    where: {
+      encounterType_shiftId_businessDate: {
+        encounterType: normType,
+        shiftId: resolved.shift.id,
+        businessDate: queueDate
+      }
+    },
+    create: {
+      encounterType: normType,
+      shiftId: resolved.shift.id,
+      shiftCode: resolved.shift.code,
+      businessDate: queueDate,
+      lastSequence: 1
+    },
+    update: { lastSequence: { increment: 1 } },
+    select: { lastSequence: true }
+  });
+  const sequence = record.lastSequence;
   const queueNumber = `${prefix}${String(sequence).padStart(3, "0")}`;
   return {
     queueNumber,
     queueSequence: sequence,
-    queueDate
+    queueDate,
+    queueShiftId: resolved.shift.id,
+    queueShiftCode: resolved.shift.code,
+    queueShiftName: resolved.shift.name
   };
-}
-async function fallbackSequenceLookup(db, encounterType, queueDate) {
-  try {
-    if (typeof db?.hospitalInvoice?.count === "function") {
-      const nextDay = new Date(queueDate.getTime() + 24 * 60 * 60 * 1e3);
-      const count = await db.hospitalInvoice.count({
-        where: {
-          encounterType,
-          queueDate: {
-            gte: queueDate,
-            lt: nextDay
-          }
-        }
-      });
-      return count + 1;
-    }
-  } catch {
-  }
-  return 1;
 }
 
 // src/shared/pharmacyDischargeGate.ts
@@ -44229,7 +44286,10 @@ var createShiftSchema = external_exports.object({
   defaultEarlyExitToleranceMinutes: external_exports.coerce.number().int().min(0).default(0),
   defaultWeeklyOffDays: external_exports.array(external_exports.enum(WEEKDAYS)).default([]),
   notes: external_exports.string().optional(),
-  isActive: external_exports.boolean().optional()
+  isActive: external_exports.boolean().optional(),
+  // Explicit token-session transition. Timing edits remain continuity-preserving
+  // unless an authorized caller deliberately starts a new token session.
+  startNewTokenSession: external_exports.boolean().optional()
 });
 var updateShiftSchema = createShiftSchema.partial();
 
@@ -46221,9 +46281,10 @@ var setupService = {
     return rows.map((r) => this.decorateShift(r));
   },
   async createShift(body, createdById) {
-    const code = normalizeCode(body.code) ?? await generateUniqueCode("shift", "SHF");
+    const { startNewTokenSession: _ignoredSessionFlag, ...shiftBody } = body;
+    const code = normalizeCode(shiftBody.code) ?? await generateUniqueCode("shift", "SHF");
     try {
-      const created = await prisma.shift.create({ data: { ...body, code, createdById }, include: this.shiftInclude });
+      const created = await prisma.shift.create({ data: { ...shiftBody, code, createdById }, include: this.shiftInclude });
       return this.decorateShift(created);
     } catch (error) {
       if (error instanceof import_client21.Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -46234,8 +46295,52 @@ var setupService = {
   },
   async updateShift(id, body, updatedById) {
     const existing = await this.assertExists("shift", id);
-    const data = { ...body, code: normalizeCode(body.code), updatedById };
-    if (body.isActive !== void 0 && body.isActive !== existing.isActive) {
+    const { startNewTokenSession, ...shiftBody } = body;
+    const timingChanged = shiftBody.startTime !== void 0 || shiftBody.endTime !== void 0;
+    if (startNewTokenSession && timingChanged) {
+      const nextCode = normalizeCode(shiftBody.code);
+      const generatedCode = nextCode && nextCode !== existing.code ? nextCode : await generateUniqueCode("shift", "SHF");
+      try {
+        const transitioned = await prisma.$transaction(async (tx) => {
+          await tx.shift.update({
+            where: { id },
+            data: {
+              isActive: false,
+              updatedById,
+              statusChangedAt: /* @__PURE__ */ new Date(),
+              statusChangedBy: await resolveActorLabel(updatedById)
+            }
+          });
+          return tx.shift.create({
+            data: {
+              code: generatedCode,
+              name: shiftBody.name ?? existing.name,
+              departmentId: shiftBody.departmentId === void 0 ? existing.departmentId : shiftBody.departmentId,
+              shiftType: shiftBody.shiftType ?? existing.shiftType,
+              startTime: shiftBody.startTime ?? existing.startTime,
+              endTime: shiftBody.endTime ?? existing.endTime,
+              breakMinutes: shiftBody.breakMinutes ?? existing.breakMinutes,
+              defaultArrivalGraceMinutes: shiftBody.defaultArrivalGraceMinutes ?? existing.defaultArrivalGraceMinutes,
+              defaultEarlyExitToleranceMinutes: shiftBody.defaultEarlyExitToleranceMinutes ?? existing.defaultEarlyExitToleranceMinutes,
+              defaultWeeklyOffDays: shiftBody.defaultWeeklyOffDays ?? existing.defaultWeeklyOffDays,
+              notes: shiftBody.notes === void 0 ? existing.notes : shiftBody.notes,
+              isActive: shiftBody.isActive ?? existing.isActive,
+              createdById: updatedById,
+              updatedById
+            },
+            include: this.shiftInclude
+          });
+        });
+        return this.decorateShift(transitioned);
+      } catch (error) {
+        if (error instanceof import_client21.Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          throw new ConflictError(`Shift code "${generatedCode}" already exists.`);
+        }
+        throw error;
+      }
+    }
+    const data = { ...shiftBody, code: normalizeCode(shiftBody.code), updatedById };
+    if (shiftBody.isActive !== void 0 && shiftBody.isActive !== existing.isActive) {
       data.statusChangedAt = /* @__PURE__ */ new Date();
       data.statusChangedBy = await resolveActorLabel(updatedById);
     }
@@ -46258,6 +46363,48 @@ var setupService = {
     });
     return this.decorateShift(updated);
   },
+  async deleteShift(id) {
+    try {
+      await prisma.$transaction(async (tx) => {
+        const existing = await tx.shift.findUnique({
+          where: { id },
+          select: {
+            id: true,
+            name: true,
+            isActive: true,
+            _count: {
+              select: {
+                assignedStaff: true,
+                tokenAppointments: true,
+                tokenInvoices: true,
+                tokenSequences: true
+              }
+            }
+          }
+        });
+        if (!existing) throw new NotFoundError(`Shift "${id}" was not found.`);
+        if (existing.isActive) {
+          throw new ConflictError(`Shift "${existing.name}" is active. Deactivate it before deleting.`);
+        }
+        const references = [];
+        if (existing._count.assignedStaff > 0) references.push(["staff assignment(s)", existing._count.assignedStaff]);
+        if (existing._count.tokenAppointments > 0) references.push(["appointment token(s)", existing._count.tokenAppointments]);
+        if (existing._count.tokenInvoices > 0) references.push(["invoice token(s)", existing._count.tokenInvoices]);
+        if (existing._count.tokenSequences > 0) references.push(["token counter(s)", existing._count.tokenSequences]);
+        if (references.length > 0) {
+          const summary = references.map(([label, count]) => `${count} ${label}`).join(", ");
+          throw new ConflictError(`Shift "${existing.name}" cannot be deleted because it is linked to ${summary}. Deactivate it to preserve history.`);
+        }
+        await tx.shift.delete({ where: { id } });
+      });
+    } catch (error) {
+      if (error instanceof import_client21.Prisma.PrismaClientKnownRequestError && (error.code === "P2003" || error.code === "P2025")) {
+        throw new ConflictError("Shift cannot be deleted because it was referenced or changed by another request. Refresh and try again.");
+      }
+      throw error;
+    }
+  },
+  // ── Clinical token shifts (separate from HR/attendance shifts) ──────
   // ── Outsourced Providers (HMS_V7.2_NEW_REQUIREMENTS.md §2.1) ─────────
   outsourcedProviderInclude: {
     createdByUser: actorSelect,
@@ -46971,6 +47118,10 @@ var setupController = {
   deactivateShift: async (req, res) => {
     res.json({ data: await setupService.deactivateShift(req.params.id, actorId2(req)) });
   },
+  deleteShift: async (req, res) => {
+    await setupService.deleteShift(req.params.id);
+    res.status(204).send();
+  },
   // Outsourced Providers
   listOutsourcedProviders: async (req, res) => {
     res.json({ data: await setupService.listOutsourcedProviders(req.query.activeOnly === "true") });
@@ -47058,6 +47209,7 @@ router7.get("/shifts", view2, asyncHandler(setupController.listShifts));
 router7.post("/shifts", create2, validate({ body: createShiftSchema }), asyncHandler(setupController.createShift));
 router7.patch("/shifts/:id", write2, validate({ params: idParamsSchema, body: updateShiftSchema }), asyncHandler(setupController.updateShift));
 router7.post("/shifts/:id/deactivate", write2, validate({ params: idParamsSchema }), asyncHandler(setupController.deactivateShift));
+router7.delete("/shifts/:id", remove2, validate({ params: idParamsSchema }), asyncHandler(setupController.deleteShift));
 router7.get("/panel-categories", view2, asyncHandler(setupController.listPanelCategories));
 router7.post("/panel-categories", create2, validate({ body: createPanelCategorySchema }), asyncHandler(setupController.createPanelCategory));
 router7.get("/corporate-panels", view2, asyncHandler(setupController.listCorporatePanels));
@@ -47611,6 +47763,7 @@ var appointmentsService = {
             queueNumber: true,
             queueSequence: true,
             queueDate: true,
+            queueShiftId: true,
             total: true,
             paidTotal: true,
             patientShare: true,
@@ -47765,8 +47918,16 @@ var appointmentsService = {
       if (appointment.panelPatient) assertMembershipEligible(appointment.panelPatient);
       let invoice = appointment.hospitalInvoices[0];
       const encType = body.encounterType ?? "OPD";
-      const queueToken = await generateQueueToken(encType, tx);
+      let queueToken = invoice ? {
+        queueNumber: invoice.queueNumber,
+        queueSequence: invoice.queueSequence,
+        queueDate: invoice.queueDate,
+        queueShiftId: invoice.queueShiftId,
+        queueShiftCode: invoice.queueShiftCode,
+        queueShiftName: invoice.queueShiftName
+      } : null;
       if (!invoice) {
+        queueToken = await generateQueueToken(encType, tx);
         const rate = appointment.serviceRate?.standardRate ?? appointment.doctor?.consultationFee;
         if (rate == null) throw new ValidationError("Configure the doctor visit fee before check-in");
         const { discountAmount, discountReason, patientShare, panelReceivable, coverageSnapshot } = resolvePanelCoverage(
@@ -47806,6 +47967,9 @@ var appointmentsService = {
             queueNumber: queueToken?.queueNumber ?? null,
             queueSequence: queueToken?.queueSequence ?? null,
             queueDate: queueToken?.queueDate ?? null,
+            queueShiftId: queueToken?.queueShiftId ?? null,
+            queueShiftCode: queueToken?.queueShiftCode ?? null,
+            queueShiftName: queueToken?.queueShiftName ?? null,
             appointmentId: appointment.id,
             departmentId: appointment.departmentId,
             panelPatientId: appointment.panelPatientId,
@@ -47857,7 +48021,10 @@ var appointmentsService = {
           notes: body.notes ? `${appointment.notes ?? ""} | Check-in: ${body.notes}` : appointment.notes,
           queueNumber: queueToken?.queueNumber ?? null,
           queueSequence: queueToken?.queueSequence ?? null,
-          queueDate: queueToken?.queueDate ?? null
+          queueDate: queueToken?.queueDate ?? null,
+          queueShiftId: queueToken?.queueShiftId ?? null,
+          queueShiftCode: queueToken?.queueShiftCode ?? null,
+          queueShiftName: queueToken?.queueShiftName ?? null
         },
         include: {
           doctor: true,
@@ -49699,6 +49866,9 @@ var invoicesService = {
           queueNumber: queueToken?.queueNumber ?? null,
           queueSequence: queueToken?.queueSequence ?? null,
           queueDate: queueToken?.queueDate ?? null,
+          queueShiftId: queueToken?.queueShiftId ?? null,
+          queueShiftCode: queueToken?.queueShiftCode ?? null,
+          queueShiftName: queueToken?.queueShiftName ?? null,
           panelPatientId: body.panelPatientId,
           selfPayEncounterId,
           departmentId: body.departmentId || null,
@@ -50531,6 +50701,9 @@ var invoicesService = {
         sourceType: invoice.sourceType,
         encounterType: invoice.encounterType,
         queueNumber: invoice.encounterType === "CUSTOM" || invoice.sourceType === "ADMISSION" ? null : invoice.queueNumber,
+        queueShiftId: invoice.queueShiftId,
+        queueShiftCode: invoice.queueShiftCode,
+        queueShiftName: invoice.queueShiftName,
         createdAt: invoice.createdAt,
         status: invoice.status === "VOID" ? "VOID" : patientPaymentStatus(invoice, invoice.paidTotal),
         subtotal: invoice.subtotal,
@@ -56541,7 +56714,7 @@ var import_library33 = require("@prisma/client/runtime/library");
 var userSummarySelect3 = { id: true, displayName: true, username: true, role: true };
 var patientNameSelect = {
   panelPatient: { select: { id: true, fullName: true, mrNumber: true } },
-  selfPayEncounter: { select: { id: true, fullName: true, phone: true } }
+  selfPayEncounter: { select: { id: true, fullName: true, phone: true, weightKg: true } }
 };
 function patientDisplayName(row) {
   return row.panelPatient?.fullName || row.selfPayEncounter?.fullName || "Unknown Patient";
@@ -57024,6 +57197,7 @@ var frontdeskReportsService = {
       where: { id: invoiceId },
       include: {
         ...patientNameSelect,
+        admissionRecord: { select: { weightKg: true } },
         lines: { include: { serviceRate: { select: { name: true } } }, orderBy: { createdAt: "asc" } },
         paymentReceipts: { include: { collectedBy: { select: userSummarySelect3 } }, orderBy: { collectedAt: "asc" } }
       }
@@ -57064,6 +57238,10 @@ var frontdeskReportsService = {
     return {
       invoiceNumber: invoice.invoiceNumber,
       patient: patientDisplayName(invoice),
+      // Keep the ledger aligned with the same persisted weight sources used by
+      // invoice detail/receipt views. Do not read the patient's current profile
+      // here, because historical ledger views must reflect the encounter.
+      patientWeight: invoice.weightKg ?? invoice.admissionRecord?.weightKg ?? invoice.selfPayEncounter?.weightKg ?? null,
       entries: withBalance
     };
   },

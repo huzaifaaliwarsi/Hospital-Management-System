@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { prisma } from '@/db/client';
+import { addCalendarDays, dateOnlyUtc, DEFAULT_HOSPITAL_TIMEZONE, hospitalClock } from '@/shared/hospitalClock';
 
 type PrismaClientOrTx = any;
 
@@ -168,6 +169,100 @@ export interface QueueTokenResult {
   queueNumber: string;
   queueSequence: number;
   queueDate: Date;
+  queueShiftId: string;
+  queueShiftCode: string;
+  queueShiftName: string;
+}
+
+export interface MasterShiftDefinition {
+  id: string;
+  code: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  isActive?: boolean;
+}
+
+function minutesOf(value: string): number {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!match) throw new Error(`Invalid token shift time: ${value}`);
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) throw new Error(`Invalid token shift time: ${value}`);
+  return hour * 60 + minute;
+}
+
+export function validateMasterShiftSchedule(shifts: MasterShiftDefinition[]): void {
+  const active = shifts.filter((shift) => shift.isActive !== false);
+  if (active.length === 0) throw new Error('No active master shifts are configured for token registration');
+
+  const occupied = new Array<boolean>(24 * 60).fill(false);
+  for (const shift of active) {
+    const start = minutesOf(shift.startTime);
+    const end = minutesOf(shift.endTime);
+    if (start === end) throw new Error(`Token shift ${shift.code} cannot run for 24 hours`);
+    let minute = start;
+    do {
+      if (occupied[minute]) throw new Error('Token shifts cannot overlap');
+      occupied[minute] = true;
+      minute = (minute + 1) % (24 * 60);
+    } while (minute !== end);
+  }
+}
+
+function containsMinute(shift: MasterShiftDefinition, minute: number): boolean {
+  const start = minutesOf(shift.startTime);
+  const end = minutesOf(shift.endTime);
+  if (start < end) return minute >= start && minute < end;
+  return minute >= start || minute < end;
+}
+
+export function resolveMasterShift(shifts: MasterShiftDefinition[], now: Date, timezone = DEFAULT_HOSPITAL_TIMEZONE) {
+  validateMasterShiftSchedule(shifts);
+  const local = hospitalClock(now, timezone);
+  const active = shifts.filter((shift) => shift.isActive !== false);
+  const shift = active.find((candidate) => containsMinute(candidate, local.minutes));
+  if (!shift) throw new Error(`No applicable active master shift for ${local.date} at ${String(Math.floor(local.minutes / 60)).padStart(2, '0')}:${String(local.minutes % 60).padStart(2, '0')} in ${timezone}`);
+
+  const start = minutesOf(shift.startTime);
+  const end = minutesOf(shift.endTime);
+  const crossesMidnight = end <= start;
+  const businessDate = crossesMidnight && local.minutes < end
+    ? addCalendarDays(local.date, -1)
+    : local.date;
+  return { shift, localDate: local.date, businessDate, crossesMidnight };
+}
+
+async function getHospitalTimezone(db: PrismaClientOrTx): Promise<string> {
+  if (typeof db?.hospitalProfile?.findFirst !== 'function') return DEFAULT_HOSPITAL_TIMEZONE;
+  try {
+    const row = await db.hospitalProfile.findFirst({ select: { timezone: true } });
+    return row?.timezone || DEFAULT_HOSPITAL_TIMEZONE;
+  } catch {
+    return DEFAULT_HOSPITAL_TIMEZONE;
+  }
+}
+
+async function loadMasterShifts(db: PrismaClientOrTx): Promise<MasterShiftDefinition[]> {
+  if (typeof db?.shift?.findMany !== 'function') {
+    throw new Error('Master shift configuration is unavailable; refusing token allocation');
+  }
+
+  const rows = await db.shift.findMany({
+    where: { isActive: true },
+    orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
+    select: { id: true, code: true, name: true, startTime: true, endTime: true, isActive: true },
+  });
+  const shifts = rows.map((row: MasterShiftDefinition) => ({
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    startTime: row.startTime,
+    endTime: row.endTime,
+    isActive: row.isActive,
+  }));
+  validateMasterShiftSchedule(shifts);
+  return shifts;
 }
 
 export function getQueuePrefix(encounterType: string): string | null {
@@ -188,10 +283,10 @@ export function getNormalizedEncounterType(encounterType: string): 'OPD' | 'EMER
 }
 
 /**
- * Generates an automated, date-scoped Queue/Token Number for OPD, ER, and Observation encounters.
+ * Generates an automated, shift/date-scoped Queue/Token Number for OPD, ER, and Observation encounters.
  * Strictly NEVER generates a token for IPD / Admission.
  * 
- * Safe database-backed generation via `DailyQueueSequence` with atomic upsert + increment,
+ * Safe database-backed generation via `ShiftQueueSequence` with atomic upsert + increment,
  * preventing duplicate tokens during concurrent requests.
  * Display format: OPD-001, ER-001, OBS-001.
  */
@@ -208,68 +303,42 @@ export async function generateQueueToken(
 
   const db = tx || prisma;
   const d = targetDate || new Date();
-  const dateStr = d.toISOString().slice(0, 10);
-  const queueDate = new Date(`${dateStr}T00:00:00.000Z`);
+  const timezone = await getHospitalTimezone(db);
+  const shifts = await loadMasterShifts(db);
+  const resolved = resolveMasterShift(shifts, d, timezone);
+  const queueDate = dateOnlyUtc(resolved.businessDate);
 
-  let sequence = 1;
-
-  if (typeof db?.dailyQueueSequence?.upsert === 'function') {
-    try {
-      const record = await db.dailyQueueSequence.upsert({
-        where: {
-          encounterType_date: {
-            encounterType: normType,
-            date: queueDate,
-          },
-        },
-        create: {
-          encounterType: normType,
-          date: queueDate,
-          lastSequence: 1,
-        },
-        update: {
-          lastSequence: {
-            increment: 1,
-          },
-        },
-        select: {
-          lastSequence: true,
-        },
-      });
-      sequence = record.lastSequence;
-    } catch {
-      sequence = await fallbackSequenceLookup(db, normType, queueDate);
-    }
-  } else {
-    sequence = await fallbackSequenceLookup(db, normType, queueDate);
+  if (typeof db?.shiftQueueSequence?.upsert !== 'function') {
+    throw new Error('Shift queue counter is unavailable; refusing unsafe token allocation');
   }
+  const record = await db.shiftQueueSequence.upsert({
+    where: {
+      encounterType_shiftId_businessDate: {
+        encounterType: normType,
+        shiftId: resolved.shift.id,
+        businessDate: queueDate,
+      },
+    },
+    create: {
+      encounterType: normType,
+      shiftId: resolved.shift.id,
+      shiftCode: resolved.shift.code,
+      businessDate: queueDate,
+      lastSequence: 1,
+    },
+    update: { lastSequence: { increment: 1 } },
+    select: { lastSequence: true },
+  });
+  const sequence = record.lastSequence;
 
   const queueNumber = `${prefix}${String(sequence).padStart(3, '0')}`;
   return {
     queueNumber,
     queueSequence: sequence,
     queueDate,
+    queueShiftId: resolved.shift.id,
+    queueShiftCode: resolved.shift.code,
+    queueShiftName: resolved.shift.name,
   };
-}
-
-async function fallbackSequenceLookup(db: any, encounterType: string, queueDate: Date): Promise<number> {
-  try {
-    if (typeof db?.hospitalInvoice?.count === 'function') {
-      const nextDay = new Date(queueDate.getTime() + 24 * 60 * 60 * 1000);
-      const count = await db.hospitalInvoice.count({
-        where: {
-          encounterType: encounterType as any,
-          queueDate: {
-            gte: queueDate,
-            lt: nextDay,
-          },
-        },
-      });
-      return count + 1;
-    }
-  } catch {
-    // ignore
-  }
-  return 1;
 }
 

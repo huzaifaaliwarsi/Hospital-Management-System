@@ -167,6 +167,10 @@ export const setupController = {
   deactivateShift: async (req: Request, res: Response) => {
     res.json({ data: await setupService.deactivateShift(req.params.id as string, actorId(req)) });
   },
+  deleteShift: async (req: Request, res: Response) => {
+    await setupService.deleteShift(req.params.id as string);
+    res.status(204).send();
+  },
 
   // Outsourced Providers
   listOutsourcedProviders: async (req: Request, res: Response) => {

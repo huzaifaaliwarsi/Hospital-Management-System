@@ -186,6 +186,7 @@ export const appointmentsService = {
             queueNumber: true,
             queueSequence: true,
             queueDate: true,
+            queueShiftId: true,
             total: true,
             paidTotal: true,
             patientShare: true,
@@ -365,9 +366,22 @@ export const appointmentsService = {
       let invoice = appointment.hospitalInvoices[0];
 
       const encType = body.encounterType ?? 'OPD';
-      const queueToken = await generateQueueToken(encType, tx);
+      // A retry or a partially completed historical workflow may already have
+      // an invoice. Reuse its immutable token instead of allocating a second
+      // counter value.
+      let queueToken = invoice
+        ? {
+          queueNumber: invoice.queueNumber,
+          queueSequence: invoice.queueSequence,
+          queueDate: invoice.queueDate,
+          queueShiftId: invoice.queueShiftId,
+          queueShiftCode: invoice.queueShiftCode,
+          queueShiftName: invoice.queueShiftName,
+        }
+        : null;
 
       if (!invoice) {
+        queueToken = await generateQueueToken(encType, tx);
         const rate = appointment.serviceRate?.standardRate ?? appointment.doctor?.consultationFee;
         if (rate == null) throw new ValidationError('Configure the doctor visit fee before check-in');
         // v7.2 §2.5/§20/§21 — Patient Share vs Panel Receivable split. Panel
@@ -415,6 +429,9 @@ export const appointmentsService = {
             queueNumber: queueToken?.queueNumber ?? null,
             queueSequence: queueToken?.queueSequence ?? null,
             queueDate: queueToken?.queueDate ?? null,
+            queueShiftId: queueToken?.queueShiftId ?? null,
+            queueShiftCode: queueToken?.queueShiftCode ?? null,
+            queueShiftName: queueToken?.queueShiftName ?? null,
             appointmentId: appointment.id,
             departmentId: appointment.departmentId,
             panelPatientId: appointment.panelPatientId,
@@ -468,6 +485,9 @@ export const appointmentsService = {
           queueNumber: queueToken?.queueNumber ?? null,
           queueSequence: queueToken?.queueSequence ?? null,
           queueDate: queueToken?.queueDate ?? null,
+          queueShiftId: queueToken?.queueShiftId ?? null,
+          queueShiftCode: queueToken?.queueShiftCode ?? null,
+          queueShiftName: queueToken?.queueShiftName ?? null,
         },
         include: {
           doctor: true,

@@ -440,7 +440,12 @@ export const createShiftSchema = z.object({
   defaultWeeklyOffDays: z.array(z.enum(WEEKDAYS)).default([]),
   notes: z.string().optional(),
   isActive: z.boolean().optional(),
+  // Explicit token-session transition. Timing edits remain continuity-preserving
+  // unless an authorized caller deliberately starts a new token session.
+  startNewTokenSession: z.boolean().optional(),
 });
 export type CreateShiftBody = z.infer<typeof createShiftSchema>;
 export const updateShiftSchema = createShiftSchema.partial();
 export type UpdateShiftBody = z.infer<typeof updateShiftSchema>;
+
+// Clinical token numbering shifts are independent from HR/attendance shifts.

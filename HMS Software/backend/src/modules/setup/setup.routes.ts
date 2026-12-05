@@ -62,7 +62,9 @@ router.get('/shifts', view, asyncHandler(c.listShifts));
 router.post('/shifts', create, validate({ body: s.createShiftSchema }), asyncHandler(c.createShift));
 router.patch('/shifts/:id', write, validate({ params: s.idParamsSchema, body: s.updateShiftSchema }), asyncHandler(c.updateShift));
 router.post('/shifts/:id/deactivate', write, validate({ params: s.idParamsSchema }), asyncHandler(c.deactivateShift));
+router.delete('/shifts/:id', remove, validate({ params: s.idParamsSchema }), asyncHandler(c.deleteShift));
 
+// Clinical token shifts (Admin/Super Admin through setup create/edit permissions)
 // Corporate Panels
 router.get('/panel-categories', view, asyncHandler(c.listPanelCategories));
 router.post('/panel-categories', create, validate({ body: s.createPanelCategorySchema }), asyncHandler(c.createPanelCategory));

@@ -245,7 +245,7 @@ export const AppointmentsView: React.FC = () => {
         ? 'OBSERVATION'
         : 'OPD';
       const result = await appointmentsApiService.checkInAppointment(a.id, { encounterType: encType });
-      const tokenMsg = result.queueNumber ? ` Token: ${result.queueNumber} —` : '';
+      const tokenMsg = result.queueNumber ? ` Token: ${result.queueNumber}${result.queueShiftName ? ` (${result.queueShiftName})` : ''} —` : '';
       toast.success(`${a.patientName} checked in —${tokenMsg} invoice created.`);
       await load();
       if (result.invoiceId) setInvoiceModalId(result.invoiceId);

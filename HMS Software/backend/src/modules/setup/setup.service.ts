@@ -1429,9 +1429,10 @@ export const setupService = {
   },
 
   async createShift(body: CreateShiftBody, createdById: string) {
-    const code = normalizeCode(body.code) ?? (await generateUniqueCode('shift', 'SHF'));
+    const { startNewTokenSession: _ignoredSessionFlag, ...shiftBody } = body;
+    const code = normalizeCode(shiftBody.code) ?? (await generateUniqueCode('shift', 'SHF'));
     try {
-      const created = await prisma.shift.create({ data: { ...body, code, createdById }, include: this.shiftInclude });
+      const created = await prisma.shift.create({ data: { ...shiftBody, code, createdById }, include: this.shiftInclude });
       return this.decorateShift(created as any);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -1442,9 +1443,57 @@ export const setupService = {
   },
 
   async updateShift(id: string, body: UpdateShiftBody, updatedById: string) {
-    const existing = await this.assertExists('shift', id);
-    const data: Prisma.ShiftUncheckedUpdateInput = { ...body, code: normalizeCode(body.code), updatedById };
-    if (body.isActive !== undefined && body.isActive !== (existing as { isActive: boolean }).isActive) {
+    const existing = (await this.assertExists('shift', id)) as any;
+    const { startNewTokenSession, ...shiftBody } = body;
+    const timingChanged = shiftBody.startTime !== undefined || shiftBody.endTime !== undefined;
+
+    if (startNewTokenSession && timingChanged) {
+      const nextCode = normalizeCode(shiftBody.code);
+      const generatedCode = nextCode && nextCode !== existing.code
+        ? nextCode
+        : await generateUniqueCode('shift', 'SHF');
+      try {
+        const transitioned = await prisma.$transaction(async (tx) => {
+          await tx.shift.update({
+            where: { id },
+            data: {
+              isActive: false,
+              updatedById,
+              statusChangedAt: new Date(),
+              statusChangedBy: await resolveActorLabel(updatedById),
+            },
+          });
+          return tx.shift.create({
+            data: {
+              code: generatedCode,
+              name: shiftBody.name ?? existing.name,
+              departmentId: shiftBody.departmentId === undefined ? existing.departmentId : shiftBody.departmentId,
+              shiftType: shiftBody.shiftType ?? existing.shiftType,
+              startTime: shiftBody.startTime ?? existing.startTime,
+              endTime: shiftBody.endTime ?? existing.endTime,
+              breakMinutes: shiftBody.breakMinutes ?? existing.breakMinutes,
+              defaultArrivalGraceMinutes: shiftBody.defaultArrivalGraceMinutes ?? existing.defaultArrivalGraceMinutes,
+              defaultEarlyExitToleranceMinutes: shiftBody.defaultEarlyExitToleranceMinutes ?? existing.defaultEarlyExitToleranceMinutes,
+              defaultWeeklyOffDays: shiftBody.defaultWeeklyOffDays ?? existing.defaultWeeklyOffDays,
+              notes: shiftBody.notes === undefined ? existing.notes : shiftBody.notes,
+              isActive: shiftBody.isActive ?? existing.isActive,
+              createdById: updatedById,
+              updatedById,
+            },
+            include: this.shiftInclude,
+          });
+        });
+        return this.decorateShift(transitioned as any);
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          throw new ConflictError(`Shift code "${generatedCode}" already exists.`);
+        }
+        throw error;
+      }
+    }
+
+    const data: Prisma.ShiftUncheckedUpdateInput = { ...shiftBody, code: normalizeCode(shiftBody.code), updatedById };
+    if (shiftBody.isActive !== undefined && shiftBody.isActive !== existing.isActive) {
       data.statusChangedAt = new Date();
       data.statusChangedBy = await resolveActorLabel(updatedById);
     }
@@ -1469,6 +1518,53 @@ export const setupService = {
     return this.decorateShift(updated as any);
   },
 
+  async deleteShift(id: string) {
+    try {
+      await prisma.$transaction(async (tx) => {
+        const existing = await tx.shift.findUnique({
+          where: { id },
+          select: {
+            id: true,
+            name: true,
+            isActive: true,
+            _count: {
+              select: {
+                assignedStaff: true,
+                tokenAppointments: true,
+                tokenInvoices: true,
+                tokenSequences: true,
+              },
+            },
+          },
+        });
+
+        if (!existing) throw new NotFoundError(`Shift "${id}" was not found.`);
+        if (existing.isActive) {
+          throw new ConflictError(`Shift "${existing.name}" is active. Deactivate it before deleting.`);
+        }
+
+        const references: Array<[string, number]> = [];
+        if (existing._count.assignedStaff > 0) references.push(['staff assignment(s)', existing._count.assignedStaff]);
+        if (existing._count.tokenAppointments > 0) references.push(['appointment token(s)', existing._count.tokenAppointments]);
+        if (existing._count.tokenInvoices > 0) references.push(['invoice token(s)', existing._count.tokenInvoices]);
+        if (existing._count.tokenSequences > 0) references.push(['token counter(s)', existing._count.tokenSequences]);
+
+        if (references.length > 0) {
+          const summary = references.map(([label, count]) => `${count} ${label}`).join(', ');
+          throw new ConflictError(`Shift "${existing.name}" cannot be deleted because it is linked to ${summary}. Deactivate it to preserve history.`);
+        }
+
+        await tx.shift.delete({ where: { id } });
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === 'P2003' || error.code === 'P2025')) {
+        throw new ConflictError('Shift cannot be deleted because it was referenced or changed by another request. Refresh and try again.');
+      }
+      throw error;
+    }
+  },
+
+  // ── Clinical token shifts (separate from HR/attendance shifts) ──────
   // ── Outsourced Providers (HMS_V7.2_NEW_REQUIREMENTS.md §2.1) ─────────
   outsourcedProviderInclude: {
     createdByUser: actorSelect,

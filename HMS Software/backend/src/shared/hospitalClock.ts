@@ -1,7 +1,19 @@
-export function hospitalClock(now = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+export const DEFAULT_HOSPITAL_TIMEZONE = 'Asia/Karachi';
+
+export function hospitalClock(now = new Date(), timezone = DEFAULT_HOSPITAL_TIMEZONE) {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
   const get = (type: string) => parts.find(p => p.type === type)!.value;
   return { date: `${get('year')}-${get('month')}-${get('day')}`, minutes: Number(get('hour')) * 60 + Number(get('minute')) };
+}
+
+export function addCalendarDays(date: string, days: number): string {
+  const value = new Date(`${date}T12:00:00.000Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+export function dateOnlyUtc(date: string): Date {
+  return new Date(`${date}T00:00:00.000Z`);
 }
 
 export function postingTimeMinutes(value: unknown): number {

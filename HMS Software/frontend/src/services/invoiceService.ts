@@ -62,6 +62,7 @@ export interface InvoiceSummary {
   status: InvoiceStatus;
   patientName: string;
   patientMr: string;
+  patientWeight?: number | string | null;
   patientPhone?: string;
   patientCnic?: string;
   payerType: 'Corporate / Panel' | 'Self Pay';
@@ -79,6 +80,9 @@ export interface InvoiceSummary {
   queueNumber?: string | null;
   queueSequence?: number | null;
   queueDate?: string | null;
+  queueShiftId?: string | null;
+  queueShiftCode?: string | null;
+  queueShiftName?: string | null;
   panelName?: string;
   panelMemberId?: string;
   departmentName?: string;
@@ -225,9 +229,13 @@ function toInvoiceSummary(raw: Record<string, any>): InvoiceSummary {
     queueNumber: raw.queueNumber || null,
     queueSequence: raw.queueSequence || null,
     queueDate: raw.queueDate ? String(raw.queueDate).slice(0, 10) : null,
+    queueShiftId: raw.queueShiftId || null,
+    queueShiftCode: raw.queueShiftCode || null,
+    queueShiftName: raw.queueShiftName || null,
     status,
     patientName: patient?.fullName || 'Walk-in Patient',
     patientMr: resolveMrNumber(raw),
+    patientWeight: raw.patientWeight ?? raw.weightKg ?? raw.admissionRecord?.weightKg ?? raw.selfPayEncounter?.weightKg ?? raw.admissionRecord?.selfPayEncounter?.weightKg ?? null,
     patientPhone,
     patientCnic,
     payerType: isPanel ? 'Corporate / Panel' : 'Self Pay',

@@ -55,6 +55,11 @@ export const ShiftModal: React.FC<ShiftModalProps> = ({
   const [formData, setFormData] = useState<ShiftFormData>(defaultState);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  const timingChangedForExistingShift = Boolean(
+    isEditing && initialShift &&
+      (formData.startTime !== initialShift.startTime || formData.endTime !== initialShift.endTime)
+  );
+
   // Reset or populate form when modal opens or initialShift changes
   useEffect(() => {
     if (isOpen) {
@@ -409,6 +414,21 @@ export const ShiftModal: React.FC<ShiftModalProps> = ({
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                 <span>{errors.breakMinutes}</span>
               </div>
+            )}
+
+            {isEditing && timingChangedForExistingShift && (
+              <label className="flex items-start gap-2 p-2.5 rounded-lg border border-amber-200 bg-amber-50 text-[11px] text-amber-900">
+                <input
+                  type="checkbox"
+                  checked={Boolean(formData.startNewTokenSession)}
+                  onChange={(e) => setFormData({ ...formData, startNewTokenSession: e.target.checked })}
+                  className="mt-0.5 accent-amber-600"
+                />
+                <span>
+                  <strong>Start a new token session</strong><br />
+                  Existing OPD/OBS/ER tokens keep their old session and numbers. The edited timing will receive a new session identity and restart at 001.
+                </span>
+              </label>
             )}
 
             {/* Clean & Compact Duration Summary Banner */}

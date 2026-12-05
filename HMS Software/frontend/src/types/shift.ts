@@ -92,6 +92,7 @@ export interface ShiftFormData {
   defaultWeeklyOffDays: Weekday[];
   status: ShiftStatus;
   notes: string;
+  startNewTokenSession?: boolean;
 }
 
 export interface ShiftKPIs {

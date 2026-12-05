@@ -29,7 +29,7 @@ import type {
 const userSummarySelect = { id: true, displayName: true, username: true, role: true } as const;
 const patientNameSelect = {
   panelPatient: { select: { id: true, fullName: true, mrNumber: true } },
-  selfPayEncounter: { select: { id: true, fullName: true, phone: true } },
+  selfPayEncounter: { select: { id: true, fullName: true, phone: true, weightKg: true } },
 } as const;
 
 function patientDisplayName(row: { panelPatient?: { fullName: string } | null; selfPayEncounter?: { fullName: string } | null }) {
@@ -591,6 +591,7 @@ export const frontdeskReportsService = {
       where: { id: invoiceId },
       include: {
         ...patientNameSelect,
+        admissionRecord: { select: { weightKg: true } },
         lines: { include: { serviceRate: { select: { name: true } } }, orderBy: { createdAt: 'asc' } },
         paymentReceipts: { include: { collectedBy: { select: userSummarySelect } }, orderBy: { collectedAt: 'asc' } },
       },
@@ -635,6 +636,10 @@ export const frontdeskReportsService = {
     return {
       invoiceNumber: invoice.invoiceNumber,
       patient: patientDisplayName(invoice),
+      // Keep the ledger aligned with the same persisted weight sources used by
+      // invoice detail/receipt views. Do not read the patient's current profile
+      // here, because historical ledger views must reflect the encounter.
+      patientWeight: invoice.weightKg ?? invoice.admissionRecord?.weightKg ?? invoice.selfPayEncounter?.weightKg ?? null,
       entries: withBalance,
     };
   },

@@ -251,13 +251,14 @@ export interface LedgerEntry {
   runningBalance: number;
 }
 
-export async function fetchInvoiceLedger(invoiceId: string): Promise<{ invoiceNumber: string; patient: string; entries: LedgerEntry[] } | null> {
+export async function fetchInvoiceLedger(invoiceId: string): Promise<{ invoiceNumber: string; patient: string; patientWeight: number | null; entries: LedgerEntry[] } | null> {
   try {
     const res = await apiClient.get<{ data: any }>(`/reports/frontdesk/invoices/${invoiceId}/ledger`);
     const d = res.data.data;
     return {
       invoiceNumber: d.invoiceNumber,
       patient: d.patient,
+      patientWeight: d.patientWeight == null ? null : Number(d.patientWeight),
       entries: d.entries.map((e: any) => ({ ...e, occurredAt: formatDateTimeDDMMYYYY(e.occurredAt), debit: Number(e.debit), credit: Number(e.credit), runningBalance: Number(e.runningBalance) })),
     };
   } catch (err) {

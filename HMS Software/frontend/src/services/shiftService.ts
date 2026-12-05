@@ -154,6 +154,7 @@ function toBackendPayload(data: ShiftFormData) {
     defaultWeeklyOffDays: data.defaultWeeklyOffDays || [],
     notes: data.notes?.trim() || undefined,
     isActive: data.status === 'ACTIVE',
+    startNewTokenSession: data.startNewTokenSession || undefined,
   };
 }
 
@@ -328,6 +329,15 @@ export class ShiftService {
     queryClient.setQueryData(queryKeys.shifts.all(), cachedShifts);
     await queryClient.invalidateQueries({ queryKey: queryKeys.shifts.all() });
     return updated;
+  }
+
+  /** `DELETE /setup/shifts/:id` — only unused, inactive master shifts can be removed. */
+  static async deleteShift(id: string, currentUser: User | null): Promise<void> {
+    if (!currentUser) throw new Error('Authenticated management user required.');
+    await apiClient.delete(`/setup/shifts/${id}`);
+    cachedShifts = cachedShifts.filter((shift) => shift.id !== id);
+    queryClient.setQueryData(queryKeys.shifts.all(), cachedShifts);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.shifts.all() });
   }
 }
 

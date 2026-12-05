@@ -94,7 +94,7 @@ export const InvoiceRegisterView: React.FC = () => {
   const { filters, bind, reset } = useReportFilters({ departmentId: '', status: '', payerType: '' });
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
   const [ledgerTarget, setLedgerTarget] = useState<{ id: string; number: string } | null>(null);
-  const [ledger, setLedger] = useState<{ invoiceNumber: string; patient: string; entries: LedgerEntry[] } | null>(null);
+  const [ledger, setLedger] = useState<{ invoiceNumber: string; patient: string; patientWeight: number | null; entries: LedgerEntry[] } | null>(null);
   const [isLedgerLoading, setIsLedgerLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -226,7 +226,12 @@ export const InvoiceRegisterView: React.FC = () => {
             <Loader2 className="h-4 w-4 animate-spin" /> Loading…
           </div>
         ) : ledger ? (
-          <div className="border border-slate-200 rounded-lg overflow-hidden overflow-x-auto">
+          <>
+            <div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              <span><span className="font-semibold text-slate-800">Patient:</span> {ledger.patient}</span>
+              <span><span className="font-semibold text-slate-800">Weight:</span> {ledger.patientWeight == null ? 'Not recorded' : `${ledger.patientWeight} kg`}</span>
+            </div>
+            <div className="border border-slate-200 rounded-lg overflow-hidden overflow-x-auto">
             <table className="w-full text-left text-[11px] border-collapse">
               <thead>
                 <tr className="bg-slate-50 text-slate-600 border-b border-slate-200">
@@ -263,7 +268,8 @@ export const InvoiceRegisterView: React.FC = () => {
                 )}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         ) : (
           <div className="text-center py-6 text-xs text-rose-600">Failed to load ledger.</div>
         )}

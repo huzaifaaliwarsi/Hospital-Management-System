@@ -6,6 +6,7 @@ vi.mock('@/db/client', () => {
   const mockTx: any = {};
   const mockPrisma: any = {
     $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(),
     admissionRecord: { findUnique: vi.fn().mockResolvedValue({ id: 'adm-preq', status: 'ACTIVE', hospitalInvoices: [], dischargeClearances: [] }) },
     pharmacyClearance: { count: vi.fn().mockResolvedValue(0) },
     hmsPharmacyCharge: { count: vi.fn().mockResolvedValue(0) },
@@ -25,6 +26,9 @@ vi.mock('@/db/client', () => {
       findUnique: vi.fn(),
       findMany: vi.fn(),
     },
+    corporatePanel: {
+      findUnique: vi.fn().mockResolvedValue({ id: 'corporate-panel-1', creditLimit: new Decimal(100000), organizationName: 'Test Panel' }),
+    },
     serviceRate: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -32,8 +36,12 @@ vi.mock('@/db/client', () => {
     hospitalInvoice: {
       findUnique: vi.fn(),
       findMany: vi.fn(),
+      aggregate: vi.fn().mockResolvedValue({ _sum: { panelReceivable: null } }),
       create: vi.fn(),
       update: vi.fn(),
+    },
+    panelRemittanceAllocation: {
+      aggregate: vi.fn().mockResolvedValue({ _sum: { allocatedAmount: null } }),
     },
     invoiceLineItem: {
       findUnique: vi.fn().mockResolvedValue(null),
@@ -79,6 +87,15 @@ vi.mock('@/db/client', () => {
     },
     hospitalProfile: {
       findFirst: vi.fn(),
+    },
+    shift: {
+      findMany: vi.fn().mockResolvedValue([
+        { id: 'shift-morning', code: 'MORNING', name: 'Morning', startTime: '08:00', endTime: '16:25', isActive: true },
+        { id: 'shift-evening', code: 'EVENING', name: 'Evening', startTime: '16:25', endTime: '19:00', isActive: true },
+      ]),
+    },
+    shiftQueueSequence: {
+      upsert: vi.fn().mockResolvedValue({ lastSequence: 1 }),
     },
     admissionPaymentRequest: {
       findUnique: vi.fn(),

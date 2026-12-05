@@ -6,7 +6,12 @@ const isLocalhost =
   typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-const DEFAULT_API_URL = isLocalhost
+// Vite development sessions must stay on the local HMS backend even when the
+// frontend is opened through a LAN IP. Production builds continue to use the
+// hosted API unless VITE_API_BASE_URL explicitly overrides it.
+const isDevelopmentBuild = Boolean((import.meta as any).env?.DEV);
+
+const DEFAULT_API_URL = isDevelopmentBuild || isLocalhost
   ? 'http://localhost:4000/api/v1'
   : 'https://api.hms.isywarecloud.com/api/v1';
 

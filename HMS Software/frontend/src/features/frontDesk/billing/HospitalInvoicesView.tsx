@@ -347,7 +347,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
       toast.warning('No invoices match the selected filters to export.', 'Export');
       return;
     }
-    const headers = ['#', 'Invoice Number', 'Service ID', 'MR #', 'Patient Name', 'Care Type', 'Payer', 'Gross', 'Discount', 'Billing', 'Collected', 'Current Outstanding', 'Status', 'Transaction Date', 'Type', 'Receipt', 'Method', 'Account', 'Collected By'];
+    const headers = ['#', 'Invoice Number', 'Service ID', 'MR #', 'Patient Name', 'Weight (kg)', 'Care Type', 'Payer', 'Gross', 'Discount', 'Billing', 'Collected', 'Current Outstanding', 'Status', 'Transaction Date', 'Type', 'Receipt', 'Method', 'Account', 'Collected By'];
     const rows = filteredInvoices.map((inv, idx) => [
       idx + 1,
       `"${inv.invoiceNumber}"`,
@@ -389,6 +389,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
         <td>${inv.encounterType !== 'CUSTOM' ? (inv.queueNumber || '—') : '—'}</td>
         <td>${inv.patientMr || ''}</td>
         <td>${inv.patientName}</td>
+        <td>${inv.patientWeight ?? ''}</td>
         <td>${getInvoiceCareQueue(inv)}</td>
         <td>${inv.payerType}</td>
         <td>${inv.grossAmount ?? inv.subtotal}</td>
@@ -777,6 +778,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
                 <th className="py-3 px-3.5 border-r border-slate-300 whitespace-nowrap">Service ID</th>
                 <th className="py-3 px-3.5 border-r border-slate-300 whitespace-nowrap"><button type="button" onClick={() => setSortDirection(d => d === 'asc' ? 'desc' : 'asc')} title="Sort by transaction date">Transaction Date {sortDirection === 'asc' ? '(oldest first)' : '(newest first)'}</button></th>
                 <th className="py-3 px-3.5 border-r border-slate-300 whitespace-nowrap">Patient</th>
+                <th className="py-3 px-3.5 border-r border-slate-300 whitespace-nowrap">Weight</th>
                 <th className="py-3 px-3.5 border-r border-slate-300 whitespace-nowrap">Source</th>
                 <th className="py-3 px-3.5 border-r border-slate-300 whitespace-nowrap">Department</th>
                 <th className="py-3 px-3.5 border-r border-slate-300 text-right whitespace-nowrap">Gross</th>
@@ -844,6 +846,11 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
                         {inv.patientPhone && <span className="text-slate-600">• {inv.patientPhone}</span>}
                         {inv.patientCnic && <span className="text-slate-600">• CNIC: {inv.patientCnic}</span>}
                       </div>
+                    </td>
+
+                    {/* Patient Weight */}
+                    <td className="py-2.5 px-3.5 border-r border-slate-200 whitespace-nowrap text-xs font-semibold text-slate-700">
+                      {inv.patientWeight == null || inv.patientWeight === '' ? '—' : `${inv.patientWeight} kg`}
                     </td>
 
                     {/* Source */}
@@ -950,7 +957,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
 
               {filteredInvoices.length === 0 && (
                 <tr>
-                  <td colSpan={14} className="py-16 text-center text-slate-500">
+                  <td colSpan={15} className="py-16 text-center text-slate-500">
                     <Receipt className="h-9 w-9 text-slate-300 mx-auto mb-2" />
                     <h4 className="text-sm font-semibold text-slate-800">No Invoices Found</h4>
                     <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">

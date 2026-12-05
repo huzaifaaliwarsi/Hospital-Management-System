@@ -132,11 +132,11 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
       .finally(() => setIsLoadingServices(false));
     fetchDepartments()
       .then((list) => setDepartments(list.filter((department) => department.status === 'Active')))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
   const [activeDoctors, setActiveDoctors] = useState(() => doctorsForEncounter(StaffUserService.getStaffUsers(), 'ADMISSION'));
   useEffect(() => {
-    fetchStaffUsers().then((staff) => setActiveDoctors(doctorsForEncounter(staff, 'ADMISSION'))).catch(() => {});
+    fetchStaffUsers().then((staff) => setActiveDoctors(doctorsForEncounter(staff, 'ADMISSION'))).catch(() => { });
   }, []);
 
   // Land cursor directly in Patient Full Name on open for new bookings
@@ -153,7 +153,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
   // Corporate Panels list
   const [corporatePanels, setCorporatePanels] = useState<CorporatePanel[]>(() => getActiveCorporatePanels());
   useEffect(() => {
-    fetchCorporatePanels().then(setCorporatePanels).catch(() => {});
+    fetchCorporatePanels().then(setCorporatePanels).catch(() => { });
   }, []);
 
   // 1. Patient Category: 'Self Pay' vs 'Corporate / Panel'
@@ -212,10 +212,10 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
   const initialEncounterType = rescheduleAppointment?.notes?.includes('[EMERGENCY]')
     ? 'EMERGENCY'
     : rescheduleAppointment?.notes?.includes('[OBSERVATION]')
-    ? 'OBSERVATION'
-    : rescheduleAppointment?.notes?.includes('[OPD]')
-    ? 'OPD'
-    : '';
+      ? 'OBSERVATION'
+      : rescheduleAppointment?.notes?.includes('[OPD]')
+        ? 'OPD'
+        : '';
   const [encounterType, setEncounterType] = useState<'OPD' | 'OBSERVATION' | 'EMERGENCY' | ''>(initialEncounterType);
 
   // 4. Doctor, Department & Service
@@ -477,22 +477,22 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
         newSelfPayPatient:
           payerType === 'Self Pay' && !finalSelfPayEncounterId
             ? {
-                fullName: fullName.trim().toUpperCase(),
-                guardianName: fatherGuardianName.trim().toUpperCase() || undefined,
-                phone: normalizePhone(primaryPhone),
-                cnicOrPassport: cnic.trim() || undefined,
-                gender: gender === 'Other / Not Specified' ? 'Other' : gender,
-                dob: computedDob,
-              }
+              fullName: fullName.trim().toUpperCase(),
+              guardianName: fatherGuardianName.trim().toUpperCase() || undefined,
+              phone: normalizePhone(primaryPhone),
+              cnicOrPassport: cnic.trim() || undefined,
+              gender: gender === 'Other / Not Specified' ? 'Other' : gender,
+              dob: computedDob,
+            }
             : undefined,
         departmentId:
           selectedService?.departmentId && !selectedService.isDefaultEncounterService
             ? selectedService.departmentId
             : departmentId ||
-              selectedDoctor?.departmentId ||
-              departments.find((department) => encounterDeptFlag && department[encounterDeptFlag])?.id ||
-              departments[0]?.id ||
-              '',
+            selectedDoctor?.departmentId ||
+            departments.find((department) => encounterDeptFlag && department[encounterDeptFlag])?.id ||
+            departments[0]?.id ||
+            '',
         doctorStaffId: doctorStaffId || undefined,
         serviceRateId: serviceRateId || coreEncounterService?.id || undefined,
         slotAt,
@@ -576,16 +576,14 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
                         handleClearExistingPatient();
                       }
                     }}
-                    className={`p-3 rounded-xl border-2 text-left transition-all flex items-start gap-3 cursor-pointer ${
-                      payerType === 'Self Pay'
+                    className={`p-3 rounded-xl border-2 text-left transition-all flex items-start gap-3 cursor-pointer ${payerType === 'Self Pay'
                         ? 'border-[#08775A] bg-[#effaf5] shadow-xs ring-1 ring-[#08775A]/20'
                         : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                    }`}
+                      }`}
                   >
                     <div
-                      className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                        payerType === 'Self Pay' ? 'bg-[#08775A] text-white shadow-xs' : 'bg-slate-100 text-slate-500'
-                      }`}
+                      className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${payerType === 'Self Pay' ? 'bg-[#08775A] text-white shadow-xs' : 'bg-slate-100 text-slate-500'
+                        }`}
                     >
                       <UserPlus className="h-4 w-4" />
                     </div>
@@ -605,16 +603,14 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
                   <button
                     type="button"
                     onClick={() => setPayerType('Corporate / Panel')}
-                    className={`p-3 rounded-xl border-2 text-left transition-all flex items-start gap-3 cursor-pointer ${
-                      payerType === 'Corporate / Panel'
+                    className={`p-3 rounded-xl border-2 text-left transition-all flex items-start gap-3 cursor-pointer ${payerType === 'Corporate / Panel'
                         ? 'border-amber-500 bg-amber-50/70 shadow-xs ring-1 ring-amber-500/20'
                         : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                    }`}
+                      }`}
                   >
                     <div
-                      className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                        payerType === 'Corporate / Panel' ? 'bg-amber-600 text-white shadow-xs' : 'bg-slate-100 text-slate-500'
-                      }`}
+                      className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${payerType === 'Corporate / Panel' ? 'bg-amber-600 text-white shadow-xs' : 'bg-slate-100 text-slate-500'
+                        }`}
                     >
                       <Building2 className="h-4 w-4" />
                     </div>
@@ -643,29 +639,27 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
                       <button
                         type="button"
                         onClick={() => setIsSearchingExisting(!isSearchingExisting)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border transition-all cursor-pointer shadow-2xs ${
-                          isSearchingExisting || payerType === 'Corporate / Panel'
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border transition-all cursor-pointer shadow-2xs ${isSearchingExisting || payerType === 'Corporate / Panel'
                             ? 'bg-[#effaf5] border-[#c2e7db] text-[#08775A]'
                             : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                        }`}
+                          }`}
                         title="Search existing patient by Name, MR Number, Phone, or CNIC"
                       >
                         <Search className="h-3.5 w-3.5 text-[#08775A]" />
                         <span>{isSearchingExisting ? 'Manual Entry' : 'Search Existing Patient'}</span>
                       </button>
                     )}
-                    <span className={`text-[10.5px] font-semibold px-2 py-0.5 rounded ${
-                      selectedExistingPatient
+                    <span className={`text-[10.5px] font-semibold px-2 py-0.5 rounded ${selectedExistingPatient
                         ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                         : payerType === 'Corporate / Panel'
-                        ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                        : 'bg-slate-100 text-slate-500'
-                    }`}>
+                          ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                          : 'bg-slate-100 text-slate-500'
+                      }`}>
                       {selectedExistingPatient
                         ? `From Registry (${selectedExistingPatient.mrNumber})`
                         : payerType === 'Corporate / Panel'
-                        ? 'New or Existing Panel Patient'
-                        : 'Fast Entry'}
+                          ? 'New or Existing Panel Patient'
+                          : 'Fast Entry'}
                     </span>
                   </div>
                 </div>
@@ -765,13 +759,11 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
                         type="button"
                         disabled={payerType === 'Corporate / Panel' && !!selectedExistingPatient}
                         onClick={() => setGender(g)}
-                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all ${
-                          payerType === 'Corporate / Panel' ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'
-                        } ${
-                          gender === g
+                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all ${payerType === 'Corporate / Panel' ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'
+                          } ${gender === g
                             ? 'bg-[#08775A] text-white border-[#08775A] shadow-xs font-bold'
                             : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                        }`}
+                          }`}
                       >
                         {g === 'Other / Not Specified' ? 'Other' : g}
                       </button>
@@ -838,8 +830,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
                     {encounterType === 'OPD'
                       ? 'OPD Consultation'
                       : encounterType === 'OBSERVATION'
-                      ? 'Observation Care'
-                      : 'Emergency Triage'}
+                        ? 'Observation Care'
+                        : 'Emergency Triage'}
                   </span>
                 )}
               </div>
@@ -913,9 +905,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({ onCl
                     ...selectableServices
                       .filter((s) => s.id !== coreEncounterService?.id)
                       .map((s) => ({
-                        label: `${s.name} (${s.code}) — PKR ${s.standardRate.toLocaleString()}${
-                          s.departmentName ? ` [${s.departmentName}]` : ''
-                        }`,
+                        label: `${s.name} (${s.code}) — PKR ${s.standardRate.toLocaleString()}${s.departmentName ? ` [${s.departmentName}]` : ''
+                          }`,
                         value: s.id,
                       })),
                   ]}

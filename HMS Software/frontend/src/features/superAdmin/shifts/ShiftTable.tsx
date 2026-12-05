@@ -15,6 +15,7 @@ import {
   FileSpreadsheet,
   FileDown,
   Printer,
+  Trash2,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ interface ShiftTableProps {
   onEdit: (shift: Shift) => void;
   onDuplicate: (shift: Shift) => void;
   onToggleStatus: (shift: Shift) => void;
+  onDelete: (shift: Shift) => void;
   onAddNew: () => void;
   onClearFilters: () => void;
   onExportExcel?: () => void;
@@ -79,6 +81,7 @@ export const ShiftTable: React.FC<ShiftTableProps> = ({
   onEdit,
   onDuplicate,
   onToggleStatus,
+  onDelete,
   onAddNew,
   onClearFilters,
   onExportExcel,
@@ -358,6 +361,16 @@ export const ShiftTable: React.FC<ShiftTableProps> = ({
                         ) : (
                           <RotateCcw className="h-3.5 w-3.5" />
                         )}
+                      </button>
+
+                      {/* Safe delete: backend rejects active or referenced shifts */}
+                      <button
+                        type="button"
+                        onClick={() => onDelete(shift)}
+                        className="p-1 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-md transition-colors cursor-pointer"
+                        title="Delete unused inactive shift"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </td>

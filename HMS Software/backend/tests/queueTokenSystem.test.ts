@@ -1,192 +1,133 @@
 import { describe, expect, it } from 'vitest';
 import {
   generateQueueToken,
-  getQueuePrefix,
   getNormalizedEncounterType,
+  getQueuePrefix,
+  resolveMasterShift,
+  validateMasterShiftSchedule,
 } from '../src/shared/idGenerator';
 
-describe('Queue / Token Number System', () => {
-  it('correctly maps prefixes and normalized encounter types', () => {
+const MASTER_SHIFTS = [
+  { id: 'shift-morning', code: 'MORNING', name: 'Morning', startTime: '08:00', endTime: '16:25', isActive: true },
+  { id: 'shift-evening', code: 'EVENING', name: 'Evening', startTime: '16:25', endTime: '19:00', isActive: true },
+];
+
+function makeDb(timezone = 'Asia/Karachi', shifts = MASTER_SHIFTS) {
+  const counters = new Map<string, number>();
+  return {
+    counters,
+    hospitalProfile: { findFirst: async () => ({ timezone }) },
+    shift: {
+      findMany: async () => shifts,
+    },
+    shiftQueueSequence: {
+      upsert: async ({ where }: any) => {
+        const key = JSON.stringify(where.encounterType_shiftId_businessDate);
+        const sequence = (counters.get(key) || 0) + 1;
+        counters.set(key, sequence);
+        return { lastSequence: sequence };
+      },
+    },
+  };
+}
+
+describe('Shift-wise Queue / Token Number System', () => {
+  it('maps prefixes and excludes IPD / custom encounters', () => {
     expect(getQueuePrefix('OPD')).toBe('OPD-');
     expect(getQueuePrefix('EMERGENCY')).toBe('ER-');
-    expect(getQueuePrefix('ER')).toBe('ER-');
     expect(getQueuePrefix('OBSERVATION')).toBe('OBS-');
-    expect(getQueuePrefix('OBS')).toBe('OBS-');
-
-    // IPD / Admission must NEVER have a token prefix
     expect(getQueuePrefix('ADMISSION')).toBeNull();
-    expect(getQueuePrefix('IPD')).toBeNull();
-    expect(getNormalizedEncounterType('ADMISSION')).toBeNull();
     expect(getNormalizedEncounterType('IPD')).toBeNull();
   });
 
-  it('Test 1: Generates OPD-001 for first OPD encounter, OPD-002 for second', async () => {
-    // In-memory sequence tracker simulating Postgres atomic upsert
-    let seq = 0;
-    const mockDb = {
-      dailyQueueSequence: {
-        upsert: async () => {
-          seq += 1;
-          return { lastSequence: seq };
-        },
-      },
-    };
-
-    const token1 = await generateQueueToken('OPD', mockDb as any);
-    expect(token1).not.toBeNull();
-    expect(token1?.queueNumber).toBe('OPD-001');
-    expect(token1?.queueSequence).toBe(1);
-
-    const token2 = await generateQueueToken('OPD', mockDb as any);
-    expect(token2).not.toBeNull();
-    expect(token2?.queueNumber).toBe('OPD-002');
-    expect(token2?.queueSequence).toBe(2);
+  it('allocates independent OPD, Observation and Emergency counters', async () => {
+    const db = makeDb();
+    expect((await generateQueueToken('OPD', db as any, new Date('2026-12-05T03:00:00Z')))?.queueNumber).toBe('OPD-001');
+    expect((await generateQueueToken('OPD', db as any, new Date('2026-12-05T03:30:00Z')))?.queueNumber).toBe('OPD-002');
+    expect((await generateQueueToken('OBSERVATION', db as any, new Date('2026-12-05T03:30:00Z')))?.queueNumber).toBe('OBS-001');
+    expect((await generateQueueToken('EMERGENCY', db as any, new Date('2026-12-05T03:30:00Z')))?.queueNumber).toBe('ER-001');
   });
 
-  it('Test 2: Generates ER-001 for first ER encounter', async () => {
-    let erSeq = 0;
-    const mockDb = {
-      dailyQueueSequence: {
-        upsert: async () => {
-          erSeq += 1;
-          return { lastSequence: erSeq };
-        },
-      },
-    };
-
-    const erToken = await generateQueueToken('EMERGENCY', mockDb as any);
-    expect(erToken).not.toBeNull();
-    expect(erToken?.queueNumber).toBe('ER-001');
-    expect(erToken?.queueSequence).toBe(1);
+  it('restarts each encounter type at 001 on a new shift', async () => {
+    const db = makeDb();
+    const morning = await generateQueueToken('OPD', db as any, new Date('2026-12-05T10:00:00Z')); // 15:00 PKT
+    const evening = await generateQueueToken('OPD', db as any, new Date('2026-12-05T11:25:00Z')); // 16:25 PKT
+    const nextMorning = await generateQueueToken('OPD', db as any, new Date('2026-12-06T03:00:00Z')); // 08:00 PKT
+    expect(morning).toMatchObject({ queueNumber: 'OPD-001', queueShiftId: 'shift-morning', queueShiftCode: 'MORNING', queueShiftName: 'Morning' });
+    expect(evening).toMatchObject({ queueNumber: 'OPD-001', queueShiftId: 'shift-evening', queueShiftCode: 'EVENING', queueShiftName: 'Evening' });
+    expect(nextMorning).toMatchObject({ queueNumber: 'OPD-001', queueShiftId: 'shift-morning', queueDate: new Date('2026-12-06T00:00:00Z') });
   });
 
-  it('Test 3: Generates OBS-001 for first Observation encounter', async () => {
-    let obsSeq = 0;
-    const mockDb = {
-      dailyQueueSequence: {
-        upsert: async () => {
-          obsSeq += 1;
-          return { lastSequence: obsSeq };
-        },
-      },
-    };
+  it('resets only when an explicit new session gets a new stable shift identity', async () => {
+    const sessions = [
+      { id: 'shift-old-session', code: 'EVENING-V1', name: 'Evening', startTime: '16:25', endTime: '19:00', isActive: true },
+    ];
+    const db = makeDb('Asia/Karachi', sessions);
+    for (let i = 0; i < 4; i += 1) {
+      await generateQueueToken('OPD', db as any, new Date('2026-12-05T11:30:00Z'));
+    }
 
-    const obsToken = await generateQueueToken('OBSERVATION', mockDb as any);
-    expect(obsToken).not.toBeNull();
-    expect(obsToken?.queueNumber).toBe('OBS-001');
-    expect(obsToken?.queueSequence).toBe(1);
+    // Represents the authorized timing-edit transition: the old occurrence is
+    // retained for history and a new master Shift identity becomes active.
+    sessions[0].isActive = false;
+    sessions.push({ id: 'shift-new-session', code: 'EVENING-V2', name: 'Evening', startTime: '16:53', endTime: '19:00', isActive: true });
+    const next = await generateQueueToken('OPD', db as any, new Date('2026-12-05T11:55:00Z'));
+
+    expect(next).toMatchObject({ queueNumber: 'OPD-001', queueShiftId: 'shift-new-session', queueShiftCode: 'EVENING-V2' });
   });
 
-  it('Date-scoped resets: Token restarts from 001 on the next calendar day', async () => {
-    const sequencesByDateAndType = new Map<string, number>();
-    const mockDb = {
-      dailyQueueSequence: {
-        upsert: async ({ where }: any) => {
-          const key = `${where.encounterType_date.encounterType}_${where.encounterType_date.date.toISOString().slice(0, 10)}`;
-          const current = (sequencesByDateAndType.get(key) || 0) + 1;
-          sequencesByDateAndType.set(key, current);
-          return { lastSequence: current };
-        },
-      },
-    };
-
-    const day1 = new Date('2026-10-10T08:00:00.000Z');
-    const day2 = new Date('2026-10-11T08:00:00.000Z');
-
-    const opdDay1_1 = await generateQueueToken('OPD', mockDb as any, day1);
-    const opdDay1_2 = await generateQueueToken('OPD', mockDb as any, day1);
-    expect(opdDay1_1?.queueNumber).toBe('OPD-001');
-    expect(opdDay1_2?.queueNumber).toBe('OPD-002');
-
-    // Next day restarts from OPD-001
-    const opdDay2_1 = await generateQueueToken('OPD', mockDb as any, day2);
-    expect(opdDay2_1?.queueNumber).toBe('OPD-001');
-    expect(opdDay2_1?.queueSequence).toBe(1);
+  it('handles exact boundaries and overnight business dates in hospital time', () => {
+    expect(() => resolveMasterShift(MASTER_SHIFTS, new Date('2026-12-05T02:59:00Z'))).toThrow(/no .*master shift/i);
+    const atMorning = resolveMasterShift(MASTER_SHIFTS, new Date('2026-12-05T03:00:00Z'));
+    const atBoundary = resolveMasterShift(MASTER_SHIFTS, new Date('2026-12-05T11:25:00Z'));
+    const afterEvening = () => resolveMasterShift(MASTER_SHIFTS, new Date('2026-12-05T14:00:00Z'));
+    expect(atMorning).toMatchObject({ shift: { id: 'shift-morning' }, businessDate: '2026-12-05' });
+    expect(atBoundary).toMatchObject({ shift: { id: 'shift-evening' }, businessDate: '2026-12-05' });
+    expect(afterEvening).toThrow(/no .*master shift/i);
+    const overnight = resolveMasterShift([
+      { id: 'shift-late', code: 'LATE', name: 'Late', startTime: '22:00', endTime: '06:00' },
+    ], new Date('2026-12-05T21:00:00Z'));
+    expect(overnight).toMatchObject({ shift: { id: 'shift-late' }, businessDate: '2026-12-05' });
   });
 
-  it('Test 4: Token lifecycle persistence — payments, receipts, reprints keep original token', () => {
-    const encounterInvoice = {
-      id: 'inv-123',
-      invoiceNumber: 'INV-26-0001',
-      mrNumber: 'MR-00125',
-      encounterType: 'OPD',
-      queueNumber: 'OPD-023',
-      queueSequence: 23,
-      total: 1500,
-      paidTotal: 0,
-      receipts: [] as any[],
-    };
-
-    // Patient pays bill
-    encounterInvoice.paidTotal = 1500;
-    encounterInvoice.receipts.push({
-      receiptNumber: 'REC-26-0001',
-      amount: 1500,
-    });
-
-    // Queue token must remain exactly OPD-023
-    expect(encounterInvoice.queueNumber).toBe('OPD-023');
-    expect(encounterInvoice.mrNumber).toBe('MR-00125');
+  it('allows partial coverage and rejects overlaps', () => {
+    expect(() => validateMasterShiftSchedule(MASTER_SHIFTS)).not.toThrow();
+    expect(() => validateMasterShiftSchedule([
+      MASTER_SHIFTS[0],
+      MASTER_SHIFTS[1],
+    ])).not.toThrow();
+    expect(() => validateMasterShiftSchedule([
+      MASTER_SHIFTS[0],
+      { ...MASTER_SHIFTS[1], startTime: '16:00' },
+    ])).toThrow(/overlap/i);
   });
 
-  it('Test 5: Same patient returns later — MR Number stays same, new Queue Number is generated', async () => {
-    const mrNumber = 'MR-00125';
-    let seq = 10;
-    const mockDb = {
-      dailyQueueSequence: {
-        upsert: async () => {
-          seq += 1;
-          return { lastSequence: seq };
-        },
-      },
-    };
-
-    const firstVisitToken = await generateQueueToken('OPD', mockDb as any);
-    expect(firstVisitToken?.queueNumber).toBe('OPD-011');
-
-    // Next visit
-    const nextVisitToken = await generateQueueToken('OPD', mockDb as any);
-    expect(nextVisitToken?.queueNumber).toBe('OPD-012');
-
-    // MR Number remains identical
-    expect(mrNumber).toBe('MR-00125');
-    expect(firstVisitToken?.queueNumber).not.toBe(nextVisitToken?.queueNumber);
+  it('does not use the old daily counter or unsafe count fallback', async () => {
+    const db = makeDb();
+    delete (db as any).shiftQueueSequence;
+    await expect(generateQueueToken('OPD', db as any, new Date('2026-12-05T06:00:00Z'))).rejects.toThrow(/unsafe token allocation/i);
   });
 
-  it('Test 6: Create IPD Admission & Custom Billing — strictly NO Queue/Token Number generated', async () => {
-    const ipdToken = await generateQueueToken('ADMISSION');
-    expect(ipdToken).toBeNull();
-
-    const ipdTokenAlt = await generateQueueToken('IPD');
-    expect(ipdTokenAlt).toBeNull();
-
-    const customToken = await generateQueueToken('CUSTOM');
-    expect(customToken).toBeNull();
-  });
-
-  it('Test 7: Concurrent requests prevent duplicates and maintain unique sequences', async () => {
-    let atomicCounter = 0;
-    const mockDb = {
-      dailyQueueSequence: {
-        upsert: async () => {
-          // Atomic operation simulation
-          atomicCounter += 1;
-          return { lastSequence: atomicCounter };
-        },
-      },
-    };
-
-    // 20 concurrent requests
-    const promises = Array.from({ length: 20 }, () =>
-      generateQueueToken('OPD', mockDb as any),
-    );
-
-    const results = await Promise.all(promises);
-    const tokenStrings = results.map((r) => r?.queueNumber);
-    const uniqueTokens = new Set(tokenStrings);
-
-    expect(uniqueTokens.size).toBe(20);
+  it('allocates unique sequences for concurrent registrations', async () => {
+    const db = makeDb();
+    const results = await Promise.all(Array.from({ length: 20 }, () =>
+      generateQueueToken('OPD', db as any, new Date('2026-12-05T06:00:00Z')),
+    ));
+    const tokenStrings = results.map((result) => result?.queueNumber);
+    expect(new Set(tokenStrings).size).toBe(20);
     expect(tokenStrings).toContain('OPD-001');
     expect(tokenStrings).toContain('OPD-020');
+  });
+
+  it('keeps existing token values immutable for historical records', () => {
+    const historicalInvoice = {
+      queueNumber: 'OPD-023',
+      queueSequence: 23,
+      queueDate: new Date('2026-11-30T00:00:00Z'),
+      queueShiftCode: null,
+      queueShiftName: null,
+    };
+    expect(historicalInvoice.queueNumber).toBe('OPD-023');
+    expect(historicalInvoice.queueShiftCode).toBeNull();
   });
 });

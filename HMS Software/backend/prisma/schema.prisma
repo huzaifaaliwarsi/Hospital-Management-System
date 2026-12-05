@@ -387,7 +387,7 @@ enum CommissionStatus {
 /// Permanent HR identity (§4.1, §6.4 `staff`). Exists independently of any
 /// login — "No Portal Access" is a valid, fully supported state.
 model Staff {
-  consultationFee Decimal? @map("consultation_fee") @db.Decimal(14, 2)
+  consultationFee    Decimal?              @map("consultation_fee") @db.Decimal(14, 2)
   id                 String                @id @default(uuid())
   employeeId         String                @unique @map("employee_id") // system-generated (§16 Q-01)
   fullName           String                @map("full_name")
@@ -438,9 +438,9 @@ model Staff {
   // Doctor-Sponsored (deducted from their commission payable) vs a generic
   // hospital discount. Only meaningful for Doctor-category staff.
   doctorSponsoredDiscountTrackingEnabled Boolean @default(false) @map("doctor_sponsored_discount_tracking_enabled")
-  availableForOpd         Boolean @default(false) @map("available_for_opd")
-  availableForObservation Boolean @default(false) @map("available_for_observation")
-  availableForEmergency   Boolean @default(false) @map("available_for_emergency")
+  availableForOpd                        Boolean @default(false) @map("available_for_opd")
+  availableForObservation                Boolean @default(false) @map("available_for_observation")
+  availableForEmergency                  Boolean @default(false) @map("available_for_emergency")
 
   portalUser PortalUser? @relation("StaffPortalUser")
 
@@ -636,71 +636,71 @@ model PortalUser {
   auditLogs     AuditLog[]
 
   // ── Attribution back-relations (Universal Audit Trail, D16 p.22) ──────
-  createdDepartments          Department[]              @relation("DepartmentCreatedBy")
-  updatedDepartments          Department[]              @relation("DepartmentUpdatedBy")
-  createdServiceRates         ServiceRate[]             @relation("ServiceRateCreatedBy")
-  updatedServiceRates         ServiceRate[]             @relation("ServiceRateUpdatedBy")
-  createdWards                Ward[]                    @relation("WardCreatedBy")
-  updatedWards                Ward[]                    @relation("WardUpdatedBy")
-  createdRooms                Room[]                    @relation("RoomCreatedBy")
-  updatedRooms                Room[]                    @relation("RoomUpdatedBy")
-  createdBeds                 Bed[]                     @relation("BedCreatedBy")
-  updatedBeds                 Bed[]                     @relation("BedUpdatedBy")
-  createdShifts               Shift[]                   @relation("ShiftCreatedBy")
-  updatedShifts               Shift[]                   @relation("ShiftUpdatedBy")
-  createdCorporatePanels      CorporatePanel[]          @relation("CorporatePanelCreatedBy")
-  updatedCorporatePanels      CorporatePanel[]          @relation("CorporatePanelUpdatedBy")
-  createdPanelPatients        PanelPatient[]            @relation("PanelPatientCreatedBy")
-  updatedPanelPatients        PanelPatient[]            @relation("PanelPatientUpdatedBy")
-  createdSelfPayEncounters    SelfPayEncounter[]        @relation("SelfPayEncounterCreatedBy")
-  createdAppointments         Appointment[]             @relation("AppointmentCreatedBy")
-  createdHospitalInvoices     HospitalInvoice[]         @relation("HospitalInvoiceCreatedBy")
-  collectedPaymentReceipts    PaymentReceipt[]          @relation("PaymentReceiptCollectedBy")
-  cashBalanceEntries          UserCashBalance[]         @relation("UserCashBalanceOwner")
-  issuedCashBalanceEntries    UserCashBalance[]         @relation("UserCashBalanceIssuedBy")
-  mainCashFundEntries         MainCashFundEntry[]       @relation("MainCashFundEntryPerformedBy")
-  createdInventoryExpenses    InventoryExpense[]        @relation("InventoryExpenseCreatedBy")
-  submittedSettlements        AccountSettlement[]       @relation("AccountSettlementSubmittedBy")
-  reviewedSettlements         AccountSettlement[]       @relation("AccountSettlementReviewedBy")
-  reversedSettlements         AccountSettlement[]       @relation("AccountSettlementReversedBy")
-  receivedSettlements         AccountSettlement[]       @relation("AccountSettlementReceiver")
-  createdAdmissions           AdmissionRecord[]         @relation("AdmissionCreatedBy")
-  transferredBeds             BedTransferHistory[]      @relation("BedTransferBy")
-  changedMedicationModes      MedicationModeHistory[]   @relation("MedicationModeChangedBy")
-  requestedAdmissionPayments  AdmissionPaymentRequest[] @relation("AdmissionPaymentRequestedBy")
-  closedHospitalDays          HospitalDayClose[]        @relation("HospitalDayClosedBy")
-  clearedDischargeClearances  DualDischargeClearance[]  @relation("DischargeClearanceClearedBy")
-  createdSuppliers            Supplier[]                @relation("SupplierCreatedBy")
-  createdStockItems           StockItem[]               @relation("StockItemCreatedBy")
-  createdPurchaseOrders       PurchaseOrder[]           @relation("PurchaseOrderCreatedBy")
-  approvedPurchaseOrders      PurchaseOrder[]           @relation("PurchaseOrderApprovedBy")
-  stockLedgerActor            StockLedger[]             @relation("StockLedgerActor")
-  supplierLedgerActor         SupplierLedger[]          @relation("SupplierLedgerActor")
-  createdEmploymentHistory    StaffEmploymentHistory[]  @relation("EmploymentHistoryCreatedBy")
-  createdSalaryTemplates      SalaryTemplate[]          @relation("SalaryTemplateCreatedBy")
-  createdSalaryProfiles       StaffSalaryProfile[]      @relation("SalaryProfileCreatedBy")
-  createdRequisitions         DepartmentRequisition[]   @relation("RequisitionIssuedBy")
-  createdStockAdjustments     StockAdjustment[]         @relation("StockAdjustmentCreatedBy")
-  approvedStockAdjustments    StockAdjustment[]         @relation("StockAdjustmentApprovedBy")
-  createdMedicines            MedicineMaster[]          @relation("MedicineMasterCreatedBy")
-  createdMedicineBatches      MedicineBatch[]           @relation("MedicineBatchCreatedBy")
-  medicineStockLedgerActor    MedicineStockLedger[]     @relation("MedicineStockLedgerActor")
-  dispensedPharmacyDispenses  PharmacyDispense[]        @relation("PharmacyDispenseDispensedBy")
-  requestedPharmacyClearances PharmacyClearance[]       @relation("PharmacyClearanceRequestedBy")
-  fulfilledPharmacyClearances PharmacyClearance[]       @relation("PharmacyClearanceFulfilledBy")
-  collectedPharmacyCharges    HmsPharmacyCharge[]       @relation("PharmacyChargeCollectedBy")
-  releasedPharmacySettlements HmsPharmacySettlement[]   @relation("PharmacySettlementReleasedBy")
-  pharmacySettlementReleases HmsPharmacySettlementRelease[]
-  importedRawPunches          BiometricRawPunch[]       @relation("RawPunchImportedBy")
-  approvedAttendance          AttendanceRecord[]        @relation("AttendanceApprovedBy")
-  markedAttendance            AttendanceRecord[]        @relation("AttendanceMarkedBy")
-  correctedAttendance         AttendanceCorrectionLog[] @relation("AttendanceCorrectionChangedBy")
-  approvedSalarySlips         SalarySlip[]              @relation("SalarySlipApprovedBy")
-  generatedPayrollRuns        PayrollRun[]              @relation("PayrollRunGeneratedBy")
-  approvedPayrollRuns         PayrollRun[]              @relation("PayrollRunApprovedBy")
-  createdCommissionRules      DoctorCommissionRule[]    @relation("CommissionRuleCreatedBy")
-  approvedCommissionAccruals  DoctorCommissionAccrual[] @relation("CommissionAccrualApprovedBy")
-  paidCommissionPayouts       CommissionPayout[]        @relation("CommissionPayoutPaidBy")
+  createdDepartments          Department[]                   @relation("DepartmentCreatedBy")
+  updatedDepartments          Department[]                   @relation("DepartmentUpdatedBy")
+  createdServiceRates         ServiceRate[]                  @relation("ServiceRateCreatedBy")
+  updatedServiceRates         ServiceRate[]                  @relation("ServiceRateUpdatedBy")
+  createdWards                Ward[]                         @relation("WardCreatedBy")
+  updatedWards                Ward[]                         @relation("WardUpdatedBy")
+  createdRooms                Room[]                         @relation("RoomCreatedBy")
+  updatedRooms                Room[]                         @relation("RoomUpdatedBy")
+  createdBeds                 Bed[]                          @relation("BedCreatedBy")
+  updatedBeds                 Bed[]                          @relation("BedUpdatedBy")
+  createdShifts               Shift[]                        @relation("ShiftCreatedBy")
+  updatedShifts               Shift[]                        @relation("ShiftUpdatedBy")
+  createdCorporatePanels      CorporatePanel[]               @relation("CorporatePanelCreatedBy")
+  updatedCorporatePanels      CorporatePanel[]               @relation("CorporatePanelUpdatedBy")
+  createdPanelPatients        PanelPatient[]                 @relation("PanelPatientCreatedBy")
+  updatedPanelPatients        PanelPatient[]                 @relation("PanelPatientUpdatedBy")
+  createdSelfPayEncounters    SelfPayEncounter[]             @relation("SelfPayEncounterCreatedBy")
+  createdAppointments         Appointment[]                  @relation("AppointmentCreatedBy")
+  createdHospitalInvoices     HospitalInvoice[]              @relation("HospitalInvoiceCreatedBy")
+  collectedPaymentReceipts    PaymentReceipt[]               @relation("PaymentReceiptCollectedBy")
+  cashBalanceEntries          UserCashBalance[]              @relation("UserCashBalanceOwner")
+  issuedCashBalanceEntries    UserCashBalance[]              @relation("UserCashBalanceIssuedBy")
+  mainCashFundEntries         MainCashFundEntry[]            @relation("MainCashFundEntryPerformedBy")
+  createdInventoryExpenses    InventoryExpense[]             @relation("InventoryExpenseCreatedBy")
+  submittedSettlements        AccountSettlement[]            @relation("AccountSettlementSubmittedBy")
+  reviewedSettlements         AccountSettlement[]            @relation("AccountSettlementReviewedBy")
+  reversedSettlements         AccountSettlement[]            @relation("AccountSettlementReversedBy")
+  receivedSettlements         AccountSettlement[]            @relation("AccountSettlementReceiver")
+  createdAdmissions           AdmissionRecord[]              @relation("AdmissionCreatedBy")
+  transferredBeds             BedTransferHistory[]           @relation("BedTransferBy")
+  changedMedicationModes      MedicationModeHistory[]        @relation("MedicationModeChangedBy")
+  requestedAdmissionPayments  AdmissionPaymentRequest[]      @relation("AdmissionPaymentRequestedBy")
+  closedHospitalDays          HospitalDayClose[]             @relation("HospitalDayClosedBy")
+  clearedDischargeClearances  DualDischargeClearance[]       @relation("DischargeClearanceClearedBy")
+  createdSuppliers            Supplier[]                     @relation("SupplierCreatedBy")
+  createdStockItems           StockItem[]                    @relation("StockItemCreatedBy")
+  createdPurchaseOrders       PurchaseOrder[]                @relation("PurchaseOrderCreatedBy")
+  approvedPurchaseOrders      PurchaseOrder[]                @relation("PurchaseOrderApprovedBy")
+  stockLedgerActor            StockLedger[]                  @relation("StockLedgerActor")
+  supplierLedgerActor         SupplierLedger[]               @relation("SupplierLedgerActor")
+  createdEmploymentHistory    StaffEmploymentHistory[]       @relation("EmploymentHistoryCreatedBy")
+  createdSalaryTemplates      SalaryTemplate[]               @relation("SalaryTemplateCreatedBy")
+  createdSalaryProfiles       StaffSalaryProfile[]           @relation("SalaryProfileCreatedBy")
+  createdRequisitions         DepartmentRequisition[]        @relation("RequisitionIssuedBy")
+  createdStockAdjustments     StockAdjustment[]              @relation("StockAdjustmentCreatedBy")
+  approvedStockAdjustments    StockAdjustment[]              @relation("StockAdjustmentApprovedBy")
+  createdMedicines            MedicineMaster[]               @relation("MedicineMasterCreatedBy")
+  createdMedicineBatches      MedicineBatch[]                @relation("MedicineBatchCreatedBy")
+  medicineStockLedgerActor    MedicineStockLedger[]          @relation("MedicineStockLedgerActor")
+  dispensedPharmacyDispenses  PharmacyDispense[]             @relation("PharmacyDispenseDispensedBy")
+  requestedPharmacyClearances PharmacyClearance[]            @relation("PharmacyClearanceRequestedBy")
+  fulfilledPharmacyClearances PharmacyClearance[]            @relation("PharmacyClearanceFulfilledBy")
+  collectedPharmacyCharges    HmsPharmacyCharge[]            @relation("PharmacyChargeCollectedBy")
+  releasedPharmacySettlements HmsPharmacySettlement[]        @relation("PharmacySettlementReleasedBy")
+  pharmacySettlementReleases  HmsPharmacySettlementRelease[]
+  importedRawPunches          BiometricRawPunch[]            @relation("RawPunchImportedBy")
+  approvedAttendance          AttendanceRecord[]             @relation("AttendanceApprovedBy")
+  markedAttendance            AttendanceRecord[]             @relation("AttendanceMarkedBy")
+  correctedAttendance         AttendanceCorrectionLog[]      @relation("AttendanceCorrectionChangedBy")
+  approvedSalarySlips         SalarySlip[]                   @relation("SalarySlipApprovedBy")
+  generatedPayrollRuns        PayrollRun[]                   @relation("PayrollRunGeneratedBy")
+  approvedPayrollRuns         PayrollRun[]                   @relation("PayrollRunApprovedBy")
+  createdCommissionRules      DoctorCommissionRule[]         @relation("CommissionRuleCreatedBy")
+  approvedCommissionAccruals  DoctorCommissionAccrual[]      @relation("CommissionAccrualApprovedBy")
+  paidCommissionPayouts       CommissionPayout[]             @relation("CommissionPayoutPaidBy")
 
   // ── v7.2 additions (HMS_V7.2_NEW_REQUIREMENTS.md §2.1/§2.4/§2.6/§2.8) ──
   createdOutsourcedProviders     OutsourcedProvider[]            @relation("OutsourcedProviderCreatedBy")
@@ -796,7 +796,7 @@ model HospitalFloor {
 }
 
 model Department {
-  isDefaultPharmacy Boolean @default(false) @map("is_default_pharmacy")
+  isDefaultPharmacy    Boolean                        @default(false) @map("is_default_pharmacy")
   id                   String                         @id @default(uuid())
   code                 String                         @unique
   name                 String
@@ -827,13 +827,13 @@ model Department {
   // the relational source of truth for who created/last edited the row.
   statusChangedBy      String?                        @map("status_changed_by")
 
-  staff            Staff[]
-  wards            Ward[]
+  staff              Staff[]
+  wards              Ward[]
   panelCoverageRules PanelDiscountRule[]
-  serviceRates     ServiceRate[]
-  shifts           Shift[]
-  staffDepartments StaffDepartment[] // junction for multi-department doctor assignment
-  expenses         Expense[]
+  serviceRates       ServiceRate[]
+  shifts             Shift[]
+  staffDepartments   StaffDepartment[] // junction for multi-department doctor assignment
+  expenses           Expense[]
 
   createdAt              DateTime                 @default(now()) @map("created_at")
   createdById            String?                  @map("created_by")
@@ -977,9 +977,9 @@ enum BillingSource {
 }
 
 model ServiceRate {
-  billingSource BillingSource @default(HOSPITAL_SERVICE) @map("billing_source")
-  providerType DepartmentFulfillmentOwnership @default(INTERNAL) @map("provider_type")
-  selectable Boolean @default(true)
+  billingSource BillingSource                  @default(HOSPITAL_SERVICE) @map("billing_source")
+  providerType  DepartmentFulfillmentOwnership @default(INTERNAL) @map("provider_type")
+  selectable    Boolean                        @default(true)
 
   id                        String        @id @default(uuid())
   code                      String        @unique
@@ -1131,22 +1131,22 @@ model Bed {
 /// they are pure derivations of `startTime`/`endTime`/`breakMinutes`,
 /// computed on read to avoid drift.
 model Shift {
-  id                               String     @id @default(uuid())
-  code                             String     @unique
+  id                               String      @id @default(uuid())
+  code                             String      @unique
   name                             String
-  departmentId                     String?    @map("department_id")
-  department                       Department?@relation(fields: [departmentId], references: [id])
-  shiftType                        ShiftType  @default(CUSTOM) @map("shift_type")
-  startTime                        String     @map("start_time") // HH:mm, 24h
-  endTime                          String     @map("end_time") // HH:mm, 24h
-  breakMinutes                     Int        @default(0) @map("break_minutes")
-  defaultArrivalGraceMinutes       Int        @default(0) @map("default_arrival_grace_minutes")
-  defaultEarlyExitToleranceMinutes Int        @default(0) @map("default_early_exit_tolerance_minutes")
-  defaultWeeklyOffDays             String[]   @default([]) @map("default_weekly_off_days")
+  departmentId                     String?     @map("department_id")
+  department                       Department? @relation(fields: [departmentId], references: [id])
+  shiftType                        ShiftType   @default(CUSTOM) @map("shift_type")
+  startTime                        String      @map("start_time") // HH:mm, 24h
+  endTime                          String      @map("end_time") // HH:mm, 24h
+  breakMinutes                     Int         @default(0) @map("break_minutes")
+  defaultArrivalGraceMinutes       Int         @default(0) @map("default_arrival_grace_minutes")
+  defaultEarlyExitToleranceMinutes Int         @default(0) @map("default_early_exit_tolerance_minutes")
+  defaultWeeklyOffDays             String[]    @default([]) @map("default_weekly_off_days")
   notes                            String?
-  isActive                         Boolean    @default(true) @map("is_active")
-  statusChangedAt                  DateTime?  @map("status_changed_at")
-  statusChangedBy                  String?    @map("status_changed_by")
+  isActive                         Boolean     @default(true) @map("is_active")
+  statusChangedAt                  DateTime?   @map("status_changed_at")
+  statusChangedBy                  String?     @map("status_changed_by")
 
   createdAt     DateTime    @default(now()) @map("created_at")
   createdById   String?     @map("created_by")
@@ -1155,6 +1155,10 @@ model Shift {
   updatedById   String?     @map("updated_by")
   updatedByUser PortalUser? @relation("ShiftUpdatedBy", fields: [updatedById], references: [id])
 
+  tokenAppointments Appointment[]        @relation("AppointmentTokenShift")
+  tokenInvoices     HospitalInvoice[]    @relation("HospitalInvoiceTokenShift")
+  tokenSequences    ShiftQueueSequence[] @relation("ShiftQueueSequenceMasterShift")
+
   assignedStaff Staff[]
 
   @@map("shifts")
@@ -1162,34 +1166,35 @@ model Shift {
 
 /// Corporate/insurer panel master (§4.2 "Corporate Panels"; = §6.5 `panels`).
 model PanelCategory {
-  name String @id
+  name     String  @id
   isActive Boolean @default(true) @map("is_active")
+
   @@map("panel_categories")
 }
 
 model CorporatePanel {
-  id                String   @id @default(uuid())
-  code              String?  @unique
-  organizationName  String   @map("organization_name")
-  category          String? // e.g. Govt Health Insurance / Private Insurance / Armed Forces Welfare / Corporate Enterprise
-  legalBillingName String? @map("legal_billing_name")
-  contactPhone String? @map("contact_phone")
-  contactEmail String? @map("contact_email")
-  billingTerms String? @map("billing_terms")
-  memberIdLabel String? @map("member_id_label")
-  memberIdRequired Boolean @default(false) @map("member_id_required")
-  membershipValidityRequired Boolean @default(false) @map("membership_validity_required")
+  id                         String   @id @default(uuid())
+  code                       String?  @unique
+  organizationName           String   @map("organization_name")
+  category                   String? // e.g. Govt Health Insurance / Private Insurance / Armed Forces Welfare / Corporate Enterprise
+  legalBillingName           String?  @map("legal_billing_name")
+  contactPhone               String?  @map("contact_phone")
+  contactEmail               String?  @map("contact_email")
+  billingTerms               String?  @map("billing_terms")
+  memberIdLabel              String?  @map("member_id_label")
+  memberIdRequired           Boolean  @default(false) @map("member_id_required")
+  membershipValidityRequired Boolean  @default(false) @map("membership_validity_required")
   // panel.md §4.1/§15 backlog item 2 — company-wide preauthorization policy.
   // A specific PanelDiscountRule.preauthorizationRequired can also demand
   // authorization for just that rule even when this company-wide flag is
   // off; both are enforced (see src/shared/panelAuthorization.ts).
-  authorizationRequired Boolean @default(false) @map("authorization_required")
-  discountAgreement String?  @map("discount_agreement")
-  contact           String?
-  address           String?
-  notes             String?
-  creditLimit       Decimal? @map("credit_limit") @db.Decimal(14, 2)
-  isActive          Boolean  @default(true) @map("is_active")
+  authorizationRequired      Boolean  @default(false) @map("authorization_required")
+  discountAgreement          String?  @map("discount_agreement")
+  contact                    String?
+  address                    String?
+  notes                      String?
+  creditLimit                Decimal? @map("credit_limit") @db.Decimal(14, 2)
+  isActive                   Boolean  @default(true) @map("is_active")
 
   discountRules    PanelDiscountRule[]
   panelPatients    PanelPatient[]
@@ -1300,40 +1305,40 @@ model PanelRemittanceAllocation {
 /// Permanent, reusable patient master — always linked to a CorporatePanel
 /// (D16 p.7: "Panel Patient (permanent, reusable)").
 model PanelPatient {
-  id                       String         @id @default(uuid())
-  mrNumber                 String         @unique @map("mr_number") // assigned only for panel patients
-  fullName                 String         @map("full_name")
-  guardianName             String?        @map("guardian_name")
-  guardianRelation         String?        @map("guardian_relation")
+  id                       String                   @id @default(uuid())
+  mrNumber                 String                   @unique @map("mr_number") // assigned only for panel patients
+  fullName                 String                   @map("full_name")
+  guardianName             String?                  @map("guardian_name")
+  guardianRelation         String?                  @map("guardian_relation")
   gender                   String?
-  dob                      DateTime?      @db.Date
-  cnicOrPassport           String?        @map("cnic_or_passport")
+  dob                      DateTime?                @db.Date
+  cnicOrPassport           String?                  @map("cnic_or_passport")
   phone                    String?
-  alternatePhone           String?        @map("alternate_phone")
+  alternatePhone           String?                  @map("alternate_phone")
   email                    String?
   address                  String?
-  addressLine1             String?        @map("address_line1")
-  addressLine2             String?        @map("address_line2")
+  addressLine1             String?                  @map("address_line1")
+  addressLine2             String?                  @map("address_line2")
   city                     String?
   province                 String?
   country                  String?
-  bloodGroup               String?        @map("blood_group")
-  emergencyContactName     String?        @map("emergency_contact_name")
-  emergencyContactRelation String?        @map("emergency_contact_relation")
-  emergencyContactPhone    String?        @map("emergency_contact_phone")
-  status                   String         @default("ACTIVE") // ACTIVE / INACTIVE / DECEASED
-  corporatePanelId         String         @map("corporate_panel_id")
-  corporatePanel           CorporatePanel @relation(fields: [corporatePanelId], references: [id])
-  panelMemberId            String?        @map("panel_member_id")
-  membershipStatus         String         @default("ACTIVE") @map("membership_status")
-  membershipValidFrom      DateTime?      @db.Date @map("membership_valid_from")
-  membershipValidTo        DateTime?      @db.Date @map("membership_valid_to")
-  policyNumber             String?        @map("policy_number")
-  planName                 String?        @map("plan_name")
-  principalMemberName      String?        @map("principal_member_name")
-  memberRelationship       String?        @map("member_relationship")
+  bloodGroup               String?                  @map("blood_group")
+  emergencyContactName     String?                  @map("emergency_contact_name")
+  emergencyContactRelation String?                  @map("emergency_contact_relation")
+  emergencyContactPhone    String?                  @map("emergency_contact_phone")
+  status                   String                   @default("ACTIVE") // ACTIVE / INACTIVE / DECEASED
+  corporatePanelId         String                   @map("corporate_panel_id")
+  corporatePanel           CorporatePanel           @relation(fields: [corporatePanelId], references: [id])
+  panelMemberId            String?                  @map("panel_member_id")
+  membershipStatus         String                   @default("ACTIVE") @map("membership_status")
+  membershipValidFrom      DateTime?                @map("membership_valid_from") @db.Date
+  membershipValidTo        DateTime?                @map("membership_valid_to") @db.Date
+  policyNumber             String?                  @map("policy_number")
+  planName                 String?                  @map("plan_name")
+  principalMemberName      String?                  @map("principal_member_name")
+  memberRelationship       String?                  @map("member_relationship")
   membershipHistory        PanelMembershipHistory[]
-  isActive                 Boolean        @default(true) @map("is_active")
+  isActive                 Boolean                  @default(true) @map("is_active")
 
   appointments      Appointment[]
   hospitalInvoices  HospitalInvoice[]
@@ -1352,12 +1357,13 @@ model PanelPatient {
 
 /// Append-only membership revisions for the permanent patient identity.
 model PanelMembershipHistory {
-  id String @id @default(uuid())
-  panelPatientId String @map("panel_patient_id")
-  panelPatient PanelPatient @relation(fields: [panelPatientId], references: [id], onDelete: Restrict)
-  snapshot Json
-  recordedAt DateTime @default(now()) @map("recorded_at")
-  recordedById String? @map("recorded_by")
+  id             String       @id @default(uuid())
+  panelPatientId String       @map("panel_patient_id")
+  panelPatient   PanelPatient @relation(fields: [panelPatientId], references: [id], onDelete: Restrict)
+  snapshot       Json
+  recordedAt     DateTime     @default(now()) @map("recorded_at")
+  recordedById   String?      @map("recorded_by")
+
   @@index([panelPatientId, recordedAt], map: "panel_membership_history_patient_date_idx")
   @@map("panel_membership_history")
 }
@@ -1421,9 +1427,13 @@ model Appointment {
   // queryable (see `checkInAppointment`'s allocation step).
   paymentReceipts  PaymentReceipt[]
 
-  queueNumber        String?           @map("queue_number")
-  queueSequence      Int?              @map("queue_sequence")
-  queueDate          DateTime?         @map("queue_date") @db.Date
+  queueNumber    String?   @map("queue_number")
+  queueSequence  Int?      @map("queue_sequence")
+  queueDate      DateTime? @map("queue_date") @db.Date
+  queueShiftId   String?   @map("queue_shift_id")
+  queueShift     Shift?    @relation("AppointmentTokenShift", fields: [queueShiftId], references: [id], onDelete: SetNull)
+  queueShiftCode String?   @map("queue_shift_code")
+  queueShiftName String?   @map("queue_shift_name")
 
   createdAt     DateTime    @default(now()) @map("created_at")
   createdById   String?     @map("created_by")
@@ -1488,6 +1498,10 @@ model HospitalInvoice {
   queueNumber    String?   @map("queue_number")
   queueSequence  Int?      @map("queue_sequence")
   queueDate      DateTime? @map("queue_date") @db.Date
+  queueShiftId   String?   @map("queue_shift_id")
+  queueShift     Shift?    @relation("HospitalInvoiceTokenShift", fields: [queueShiftId], references: [id], onDelete: SetNull)
+  queueShiftCode String?   @map("queue_shift_code")
+  queueShiftName String?   @map("queue_shift_name")
 
   subtotal        Decimal       @default(0) @db.Decimal(14, 2)
   discountTotal   Decimal       @default(0) @map("discount_total") @db.Decimal(14, 2)
@@ -1513,13 +1527,14 @@ model HospitalInvoice {
   createdById   String?     @map("created_by")
   createdByUser PortalUser? @relation("HospitalInvoiceCreatedBy", fields: [createdById], references: [id])
 
+  @@unique([encounterType, queueDate, queueShiftCode, queueSequence])
   @@index([panelPatientId])
   @@index([selfPayEncounterId])
   @@index([admissionRecordId])
   @@index([corporatePanelId])
   @@index([queueDate, encounterType])
   @@index([queueNumber])
-  @@unique([encounterType, queueDate, queueSequence])
+  @@index([queueDate, queueShiftCode, encounterType])
   @@map("hospital_invoices")
 }
 
@@ -1534,13 +1549,46 @@ model DailyQueueSequence {
   @@map("daily_queue_sequences")
 }
 
+/// Legacy local token-shift configuration retained only so historical local
+/// rows remain representable. Runtime token generation uses the master Shift
+/// model above; this table is no longer an active source of truth.
+model TokenShift {
+  id        String   @id @default(uuid())
+  code      String   @unique
+  name      String
+  startTime String   @map("start_time") // HH:mm, inclusive
+  endTime   String   @map("end_time") // HH:mm, exclusive; 00:00 may be next-day end
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("token_shifts")
+}
+
+/// Atomic counter for one encounter type, token shift, and shift business date.
+/// DailyQueueSequence remains untouched for legacy historical compatibility.
+model ShiftQueueSequence {
+  id            String        @id @default(uuid())
+  encounterType EncounterType @map("encounter_type")
+  shiftId       String?       @map("shift_id")
+  shift         Shift?        @relation("ShiftQueueSequenceMasterShift", fields: [shiftId], references: [id], onDelete: SetNull)
+  shiftCode     String        @map("shift_code")
+  businessDate  DateTime      @map("business_date") @db.Date
+  lastSequence  Int           @default(0) @map("last_sequence")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  @@unique([encounterType, shiftId, businessDate])
+  @@unique([encounterType, shiftCode, businessDate])
+  @@map("shift_queue_sequences")
+}
+
 /// = §6.8 `invoice_lines`. `rateSnapshot` is frozen at billing time — later
 /// ServiceRate.standardRate changes must never rewrite a posted line (D15 §15).
 model InvoiceLineItem {
-  billingSource BillingSource @default(HOSPITAL_SERVICE) @map("billing_source")
-  descriptionSnapshot String? @map("description_snapshot")
+  billingSource       BillingSource @default(HOSPITAL_SERVICE) @map("billing_source")
+  descriptionSnapshot String?       @map("description_snapshot")
 
-  coverageSnapshot Json? @map("coverage_snapshot")
+  coverageSnapshot   Json?           @map("coverage_snapshot")
   id                 String          @id @default(uuid())
   hospitalInvoiceId  String          @map("hospital_invoice_id")
   hospitalInvoice    HospitalInvoice @relation(fields: [hospitalInvoiceId], references: [id])
@@ -1562,9 +1610,9 @@ model InvoiceLineItem {
   performedBy        Staff?          @relation("InvoiceLinePerformedBy", fields: [performedByStaffId], references: [id])
   isCompleted        Boolean         @default(false) @map("is_completed")
 
-  commissionAccruals DoctorCommissionAccrual[] @relation("CommissionAccrualLine")
+  commissionAccruals         DoctorCommissionAccrual[]   @relation("CommissionAccrualLine")
   commissionCollectionEvents CommissionCollectionEvent[]
-  roomChargeLog     AdmissionRoomChargeLog?
+  roomChargeLog              AdmissionRoomChargeLog?
 
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -1575,12 +1623,12 @@ model InvoiceLineItem {
 /// Merges §6.8's `payments` + `receipts` (1:1 in the source schema) into
 /// one model for this phase.
 model PaymentReceipt {
-  collectionRequestKey String? @unique @map("collection_request_key")
-  paymentAccount String? @map("payment_account")
-  refundRequestKey String? @unique @map("refund_request_key")
-  originalReceiptId String? @map("original_receipt_id")
-  originalReceipt PaymentReceipt? @relation("ReceiptRefunds", fields: [originalReceiptId], references: [id], onDelete: Restrict)
-  refunds PaymentReceipt[] @relation("ReceiptRefunds")
+  collectionRequestKey      String?                  @unique @map("collection_request_key")
+  paymentAccount            String?                  @map("payment_account")
+  refundRequestKey          String?                  @unique @map("refund_request_key")
+  originalReceiptId         String?                  @map("original_receipt_id")
+  originalReceipt           PaymentReceipt?          @relation("ReceiptRefunds", fields: [originalReceiptId], references: [id], onDelete: Restrict)
+  refunds                   PaymentReceipt[]         @relation("ReceiptRefunds")
   id                        String                   @id @default(uuid())
   receiptNumber             String                   @unique @map("receipt_number")
   hospitalInvoiceId         String?                  @map("hospital_invoice_id")
@@ -1619,28 +1667,28 @@ model PaymentReceipt {
 /// never stored as a mutable total (avoids write-time race conditions).
 model UserCashBalance {
   pharmacySettlementRelease HmsPharmacySettlementRelease?
-  salaryPayment SalaryPayment?
-  commissionPayout CommissionPayout?
-  id               String          @id @default(uuid())
-  portalUserId     String          @map("portal_user_id")
-  portalUser       PortalUser      @relation("UserCashBalanceOwner", fields: [portalUserId], references: [id])
-  moduleScope      CashModuleScope @map("module_scope")
-  direction        CashDirection
-  amount           Decimal         @db.Decimal(14, 2)
-  category         CashCategory
-  isPhysicalCash   Boolean         @map("is_physical_cash") // false for Card/Bank/Online — reported, never physically counted
-  paymentReceiptId String?         @unique @map("payment_receipt_id")
-  paymentReceipt   PaymentReceipt? @relation(fields: [paymentReceiptId], references: [id])
-  isSettled        Boolean         @default(false) @map("is_settled")
-  occurredAt       DateTime        @default(now()) @map("occurred_at")
+  salaryPayment             SalaryPayment?
+  commissionPayout          CommissionPayout?
+  id                        String                        @id @default(uuid())
+  portalUserId              String                        @map("portal_user_id")
+  portalUser                PortalUser                    @relation("UserCashBalanceOwner", fields: [portalUserId], references: [id])
+  moduleScope               CashModuleScope               @map("module_scope")
+  direction                 CashDirection
+  amount                    Decimal                       @db.Decimal(14, 2)
+  category                  CashCategory
+  isPhysicalCash            Boolean                       @map("is_physical_cash") // false for Card/Bank/Online — reported, never physically counted
+  paymentReceiptId          String?                       @unique @map("payment_receipt_id")
+  paymentReceipt            PaymentReceipt?               @relation(fields: [paymentReceiptId], references: [id])
+  isSettled                 Boolean                       @default(false) @map("is_settled")
+  occurredAt                DateTime                      @default(now()) @map("occurred_at")
   /// Free-text purpose/note — e.g. a petty-cash issuance's reason (inventory.md
   /// §6.1 "Petty Cash Received" tab's Purpose column, §9 step 6).
-  note             String?
+  note                      String?
   /// Who issued/approved this entry when it's not self-service (e.g. an
   /// Admin crediting an Inventory user's petty cash) — distinct from
   /// `portalUserId`, the recipient/owner of the cash position.
-  issuedById       String?         @map("issued_by")
-  issuedByUser     PortalUser?     @relation("UserCashBalanceIssuedBy", fields: [issuedById], references: [id])
+  issuedById                String?                       @map("issued_by")
+  issuedByUser              PortalUser?                   @relation("UserCashBalanceIssuedBy", fields: [issuedById], references: [id])
 
   settlementLinks SettlementTransaction[]
 
@@ -1652,23 +1700,23 @@ model UserCashBalance {
 /// `UserCashBalance`: the current balance is always summed at query time
 /// (`mainFund.service.ts`), never stored as a mutable running total.
 model MainCashFundEntry {
-  id           String            @id @default(uuid())
-  direction    CashDirection
-  amount       Decimal           @db.Decimal(14, 2)
-  type         MainFundEntryType
-  note         String?
-  performedById String           @map("performed_by")
-  performedByUser PortalUser     @relation("MainCashFundEntryPerformedBy", fields: [performedById], references: [id])
+  id                         String            @id @default(uuid())
+  direction                  CashDirection
+  amount                     Decimal           @db.Decimal(14, 2)
+  type                       MainFundEntryType
+  note                       String?
+  performedById              String            @map("performed_by")
+  performedByUser            PortalUser        @relation("MainCashFundEntryPerformedBy", fields: [performedById], references: [id])
   /// Set only for a `PETTY_CASH_ISSUE` entry — the `UserCashBalance` row it
   /// mirrors (one fund debit per issuance, no relation object needed).
-  relatedUserCashBalanceId String? @unique @map("related_user_cash_balance_id")
+  relatedUserCashBalanceId   String?           @unique @map("related_user_cash_balance_id")
   /// Set only for a `SETTLEMENT_RETURN` entry — the `AccountSettlement` it
   /// mirrors. Not unique: an accepted settlement posts one IN row here, and
   /// a later reversal of that same settlement posts a second, offsetting
   /// OUT row referencing the same settlement id.
-  relatedAccountSettlementId String? @map("related_account_settlement_id")
-  occurredAt   DateTime          @default(now()) @map("occurred_at")
-  createdAt    DateTime          @default(now()) @map("created_at")
+  relatedAccountSettlementId String?           @map("related_account_settlement_id")
+  occurredAt                 DateTime          @default(now()) @map("occurred_at")
+  createdAt                  DateTime          @default(now()) @map("created_at")
 
   @@index([occurredAt])
   @@index([relatedAccountSettlementId])
@@ -1701,10 +1749,10 @@ model AccountSettlement {
   /// §4.2, §12 rule 3) — a posted (ACCEPTED/PARTIALLY_ACCEPTED) settlement
   /// is never edited or deleted; reversing it sets these fields on the
   /// ORIGINAL row and flips its status to REVERSED. History stays intact.
-  reversalReason String?   @map("reversal_reason")
-  reversedById   String?   @map("reversed_by")
+  reversalReason String?     @map("reversal_reason")
+  reversedById   String?     @map("reversed_by")
   reversedByUser PortalUser? @relation("AccountSettlementReversedBy", fields: [reversedById], references: [id])
-  reversedAt     DateTime? @map("reversed_at")
+  reversedAt     DateTime?   @map("reversed_at")
 
   settlementTransactions SettlementTransaction[]
 
@@ -1731,40 +1779,40 @@ model SettlementTransaction {
 
 /// = §6.9 `admissions`, renamed for this phase.
 model AdmissionRecord {
-  id                 String            @id @default(uuid())
-  admissionNumber    String            @unique @map("admission_number")
-  panelPatientId     String?           @map("panel_patient_id")
-  panelPatient       PanelPatient?     @relation(fields: [panelPatientId], references: [id])
-  selfPayEncounterId String?           @map("self_pay_encounter_id")
-  selfPayEncounter   SelfPayEncounter? @relation(fields: [selfPayEncounterId], references: [id])
-  departmentId       String            @map("department_id")
-  department         Department        @relation(fields: [departmentId], references: [id])
-  doctorStaffId      String?           @map("doctor_staff_id") // optional at planning time — a doctor may be assigned later at the Admission Portal
-  doctor             Staff?            @relation("AdmissionDoctor", fields: [doctorStaffId], references: [id])
-  rmoStaffId         String?           @map("rmo_staff_id")
-  rmo                Staff?            @relation("AdmissionRmo", fields: [rmoStaffId], references: [id])
-  bedId              String?           @map("bed_id") // NULL until bed assignment / confirm arrival
-  bed                Bed?              @relation(fields: [bedId], references: [id])
-  status             AdmissionStatus   @default(PLANNED)
-  outsourcedFulfillmentMode MedicationMode @default(HOSPITAL_MANAGED) @map("outsourced_fulfillment_mode")
-  medicationMode     MedicationMode    @default(HOSPITAL_MANAGED) @map("medication_mode")
-  diagnosis          String?
-  weightKg           Decimal?          @map("weight_kg") @db.Decimal(5, 2)
-  expectedAt         DateTime?         @map("expected_at")
-  admittedAt         DateTime?         @map("admitted_at")
-  dischargedAt       DateTime?         @map("discharged_at")
-  estimatedAmount    Decimal?          @map("estimated_amount") @db.Decimal(14, 2)
+  id                        String            @id @default(uuid())
+  admissionNumber           String            @unique @map("admission_number")
+  panelPatientId            String?           @map("panel_patient_id")
+  panelPatient              PanelPatient?     @relation(fields: [panelPatientId], references: [id])
+  selfPayEncounterId        String?           @map("self_pay_encounter_id")
+  selfPayEncounter          SelfPayEncounter? @relation(fields: [selfPayEncounterId], references: [id])
+  departmentId              String            @map("department_id")
+  department                Department        @relation(fields: [departmentId], references: [id])
+  doctorStaffId             String?           @map("doctor_staff_id") // optional at planning time — a doctor may be assigned later at the Admission Portal
+  doctor                    Staff?            @relation("AdmissionDoctor", fields: [doctorStaffId], references: [id])
+  rmoStaffId                String?           @map("rmo_staff_id")
+  rmo                       Staff?            @relation("AdmissionRmo", fields: [rmoStaffId], references: [id])
+  bedId                     String?           @map("bed_id") // NULL until bed assignment / confirm arrival
+  bed                       Bed?              @relation(fields: [bedId], references: [id])
+  status                    AdmissionStatus   @default(PLANNED)
+  outsourcedFulfillmentMode MedicationMode    @default(HOSPITAL_MANAGED) @map("outsourced_fulfillment_mode")
+  medicationMode            MedicationMode    @default(HOSPITAL_MANAGED) @map("medication_mode")
+  diagnosis                 String?
+  weightKg                  Decimal?          @map("weight_kg") @db.Decimal(5, 2)
+  expectedAt                DateTime?         @map("expected_at")
+  admittedAt                DateTime?         @map("admitted_at")
+  dischargedAt              DateTime?         @map("discharged_at")
+  estimatedAmount           Decimal?          @map("estimated_amount") @db.Decimal(14, 2)
   // Case authorization / guarantee (panel.md §4.6/§15 backlog item 2) —
   // captured once at intake, re-checked on every subsequent charge posted
   // to this admission (ward/room/procedure), not only at intake time.
   // Enforcement lives in src/shared/panelAuthorization.ts.
-  authorizationNumber     String?   @map("authorization_number")
-  authorizationLimit      Decimal?  @map("authorization_limit") @db.Decimal(14, 2)
-  authorizationValidUntil DateTime? @map("authorization_valid_until")
+  authorizationNumber       String?           @map("authorization_number")
+  authorizationLimit        Decimal?          @map("authorization_limit") @db.Decimal(14, 2)
+  authorizationValidUntil   DateTime?         @map("authorization_valid_until")
   // Intake notes captured at admission creation (04/23 PDFs' "notes" field on
   // the New Admission form); Check-In's own notes are appended here too
   // rather than overwriting, so neither moment's note is lost.
-  notes              String?           @db.Text
+  notes                     String?           @db.Text
 
   // Admission Patient Records / Running Ledger (Front Desk "Generate Invoice
   // / Final Bill" action) — set exactly once, on the first call; repeat
@@ -1859,13 +1907,13 @@ model AdmissionRoomChargeLog {
   invoiceLineItemId String          @unique @map("invoice_line_item_id")
   invoiceLineItem   InvoiceLineItem @relation(fields: [invoiceLineItemId], references: [id])
   // Immutable assignment snapshots; nullable only for historical rows.
-  bedAssignmentId   String? @map("bed_assignment_id")
-  roomId            String? @map("room_id")
-  bedId             String? @map("bed_id")
-  roomNameSnapshot   String? @map("room_name_snapshot")
-  bedNumberSnapshot  String? @map("bed_number_snapshot")
-  postedBy          String? @map("posted_by")
-  chargeType        String @default("ROOM_BED_DAILY") @map("charge_type")
+  bedAssignmentId   String?         @map("bed_assignment_id")
+  roomId            String?         @map("room_id")
+  bedId             String?         @map("bed_id")
+  roomNameSnapshot  String?         @map("room_name_snapshot")
+  bedNumberSnapshot String?         @map("bed_number_snapshot")
+  postedBy          String?         @map("posted_by")
+  chargeType        String          @default("ROOM_BED_DAILY") @map("charge_type")
   ratePosted        Decimal         @map("rate_posted") @db.Decimal(14, 2)
   createdAt         DateTime        @default(now()) @map("created_at")
 
@@ -1925,28 +1973,28 @@ model DischargeSummary {
   admissionRecordId String          @unique @map("admission_record_id")
   admissionRecord   AdmissionRecord @relation(fields: [admissionRecordId], references: [id])
 
-  finalDiagnosis        String    @map("final_diagnosis")
-  associatedDiagnosisA  String?   @map("associated_diagnosis_a")
-  associatedDiagnosisB  String?   @map("associated_diagnosis_b")
-  history               String?   @map("history") @db.Text
-  examination           String?   @map("examination") @db.Text
-  investigations        String?   @map("investigations") @db.Text
-  treatmentSummary      String    @map("treatment_summary") @db.Text
-  prescriptionOnDischarge String? @map("prescription_on_discharge") @db.Text
-  medicinesInstructions String    @map("medicines_instructions") @db.Text
-  conditionAtDischarge  String    @map("condition_at_discharge")
-  followUpAdvice        String?   @map("follow_up_advice")
-  followUpDoctorStaffId String?   @map("follow_up_doctor_staff_id")
-  followUpDoctor        Staff?    @relation("DischargeSummaryFollowUpDoctor", fields: [followUpDoctorStaffId], references: [id])
-  followUpDate          DateTime? @map("follow_up_date") @db.Date
-  additionalNotes       String?   @map("additional_notes") @db.Text
+  finalDiagnosis          String    @map("final_diagnosis")
+  associatedDiagnosisA    String?   @map("associated_diagnosis_a")
+  associatedDiagnosisB    String?   @map("associated_diagnosis_b")
+  history                 String?   @map("history") @db.Text
+  examination             String?   @map("examination") @db.Text
+  investigations          String?   @map("investigations") @db.Text
+  treatmentSummary        String    @map("treatment_summary") @db.Text
+  prescriptionOnDischarge String?   @map("prescription_on_discharge") @db.Text
+  medicinesInstructions   String    @map("medicines_instructions") @db.Text
+  conditionAtDischarge    String    @map("condition_at_discharge")
+  followUpAdvice          String?   @map("follow_up_advice")
+  followUpDoctorStaffId   String?   @map("follow_up_doctor_staff_id")
+  followUpDoctor          Staff?    @relation("DischargeSummaryFollowUpDoctor", fields: [followUpDoctorStaffId], references: [id])
+  followUpDate            DateTime? @map("follow_up_date") @db.Date
+  additionalNotes         String?   @map("additional_notes") @db.Text
 
   // Physical discharge form metadata & outcomes
-  nicu                  String?   @map("nicu")
-  weightOnAdmission     String?   @map("weight_on_admission")
-  weightOnDischarge     String?   @map("weight_on_discharge")
-  finalOutcome          String?   @default("Discharge") @map("final_outcome")
-  dischargeDate         DateTime? @map("discharge_date") @db.Date
+  nicu              String?   @map("nicu")
+  weightOnAdmission String?   @map("weight_on_admission")
+  weightOnDischarge String?   @map("weight_on_discharge")
+  finalOutcome      String?   @default("Discharge") @map("final_outcome")
+  dischargeDate     DateTime? @map("discharge_date") @db.Date
 
   doctorStaffId            String     @map("doctor_staff_id")
   doctor                   Staff      @relation("DischargeSummaryAuthorizedBy", fields: [doctorStaffId], references: [id])
@@ -2308,8 +2356,8 @@ model PharmacyClearance {
   lines                 PharmacyClearanceLine[]
   pharmacyDispenses     PharmacyDispense[]
   highCostAuthorization HighCostMedicineAuthorization?
-  pharmacyChargeId      String?                 @map("pharmacy_charge_id")
-  pharmacyCharge        HmsPharmacyCharge?      @relation(fields: [pharmacyChargeId], references: [id])
+  pharmacyChargeId      String?                        @map("pharmacy_charge_id")
+  pharmacyCharge        HmsPharmacyCharge?             @relation(fields: [pharmacyChargeId], references: [id])
 
   requestedById String      @map("requested_by")
   requestedBy   PortalUser  @relation("PharmacyClearanceRequestedBy", fields: [requestedById], references: [id])
@@ -2375,38 +2423,38 @@ model PharmacyClearanceLine {
 /// Inpatient Pharmacy Charge: Tracks dispensed medicines from Standalone Pharmacy
 /// attached to an admission. Billed through Front Desk; settles separately with Pharmacy.
 model HmsPharmacyCharge {
-  id                    String                       @id @default(uuid())
-  admissionRecordId     String                       @map("admission_record_id")
-  admissionRecord       AdmissionRecord              @relation(fields: [admissionRecordId], references: [id])
+  id                    String              @id @default(uuid())
+  admissionRecordId     String              @map("admission_record_id")
+  admissionRecord       AdmissionRecord     @relation(fields: [admissionRecordId], references: [id])
   pharmacyClearances    PharmacyClearance[]
-  pharmacyInvoiceNumber String                       @unique @map("pharmacy_invoice_number")
-  pharmacyInvoiceId     String?                      @map("pharmacy_invoice_id")
-  processedEventIds     String[]                     @default([]) @map("processed_event_ids")
+  pharmacyInvoiceNumber String              @unique @map("pharmacy_invoice_number")
+  pharmacyInvoiceId     String?             @map("pharmacy_invoice_id")
+  processedEventIds     String[]            @default([]) @map("processed_event_ids")
 
-  subtotal              Decimal                      @default(0) @db.Decimal(14, 2)
-  taxTotal              Decimal                      @default(0) @map("tax_total") @db.Decimal(14, 2)
-  discountTotal         Decimal                      @default(0) @map("discount_total") @db.Decimal(14, 2)
-  totalAmount           Decimal                      @default(0) @map("total_amount") @db.Decimal(14, 2)
+  subtotal      Decimal @default(0) @db.Decimal(14, 2)
+  taxTotal      Decimal @default(0) @map("tax_total") @db.Decimal(14, 2)
+  discountTotal Decimal @default(0) @map("discount_total") @db.Decimal(14, 2)
+  totalAmount   Decimal @default(0) @map("total_amount") @db.Decimal(14, 2)
 
-  patientPaid           Decimal                      @default(0) @map("patient_paid") @db.Decimal(14, 2)
-  patientOutstanding    Decimal                      @default(0) @map("patient_outstanding") @db.Decimal(14, 2)
-  patientPaymentStatus  PatientPharmacyPaymentStatus @default(PENDING) @map("patient_payment_status")
+  patientPaid          Decimal                      @default(0) @map("patient_paid") @db.Decimal(14, 2)
+  patientOutstanding   Decimal                      @default(0) @map("patient_outstanding") @db.Decimal(14, 2)
+  patientPaymentStatus PatientPharmacyPaymentStatus @default(PENDING) @map("patient_payment_status")
 
-  settlementStatus      PharmacySettlementStatus     @default(NOT_DUE) @map("settlement_status")
-  settledAmount         Decimal                      @default(0) @map("settled_amount") @db.Decimal(14, 2)
+  settlementStatus PharmacySettlementStatus @default(NOT_DUE) @map("settlement_status")
+  settledAmount    Decimal                  @default(0) @map("settled_amount") @db.Decimal(14, 2)
 
-  itemsJson             Json?                        @map("items_json")
-  dispensedBySnapshot   String?                      @map("dispensed_by_snapshot")
-  dispensedAt           DateTime?                    @map("dispensed_at")
+  itemsJson           Json?     @map("items_json")
+  dispensedBySnapshot String?   @map("dispensed_by_snapshot")
+  dispensedAt         DateTime? @map("dispensed_at")
 
-  collectedAt           DateTime?                    @map("collected_at")
-  collectedById         String?                      @map("collected_by")
-  collectedByUser       PortalUser?                  @relation("PharmacyChargeCollectedBy", fields: [collectedById], references: [id])
+  collectedAt     DateTime?   @map("collected_at")
+  collectedById   String?     @map("collected_by")
+  collectedByUser PortalUser? @relation("PharmacyChargeCollectedBy", fields: [collectedById], references: [id])
 
-  settlements           HmsPharmacySettlement[]
+  settlements HmsPharmacySettlement[]
 
-  createdAt             DateTime                     @default(now()) @map("created_at")
-  updatedAt             DateTime                     @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([admissionRecordId])
   @@index([patientPaymentStatus])
@@ -2416,54 +2464,54 @@ model HmsPharmacyCharge {
 
 model HmsPharmacySettlement {
   releases              HmsPharmacySettlementRelease[]
-  id                    String                   @id @default(uuid())
-  settlementNumber      String                   @unique @map("settlement_number")
-  pharmacyChargeId      String                   @map("pharmacy_charge_id")
-  pharmacyCharge        HmsPharmacyCharge        @relation(fields: [pharmacyChargeId], references: [id])
-  pharmacyInvoiceNumber String                   @map("pharmacy_invoice_number")
+  id                    String                         @id @default(uuid())
+  settlementNumber      String                         @unique @map("settlement_number")
+  pharmacyChargeId      String                         @map("pharmacy_charge_id")
+  pharmacyCharge        HmsPharmacyCharge              @relation(fields: [pharmacyChargeId], references: [id])
+  pharmacyInvoiceNumber String                         @map("pharmacy_invoice_number")
 
-  requestedAmount       Decimal                  @db.Decimal(14, 2) @map("requested_amount")
-  approvedAmount        Decimal?                 @db.Decimal(14, 2) @map("approved_amount")
-  releasedAmount        Decimal                  @default(0) @db.Decimal(14, 2) @map("released_amount")
-  remainingAmount       Decimal                  @db.Decimal(14, 2) @map("remaining_amount")
-  status                PharmacySettlementStatus @default(REQUESTED)
+  requestedAmount Decimal                  @map("requested_amount") @db.Decimal(14, 2)
+  approvedAmount  Decimal?                 @map("approved_amount") @db.Decimal(14, 2)
+  releasedAmount  Decimal                  @default(0) @map("released_amount") @db.Decimal(14, 2)
+  remainingAmount Decimal                  @map("remaining_amount") @db.Decimal(14, 2)
+  status          PharmacySettlementStatus @default(REQUESTED)
 
-  paymentMethod         PaymentMethod?           @map("payment_method")
-  paymentReference      String?                  @map("payment_reference")
-  rejectionReason       String?                  @map("rejection_reason")
-  remarks               String?
+  paymentMethod    PaymentMethod? @map("payment_method")
+  paymentReference String?        @map("payment_reference")
+  rejectionReason  String?        @map("rejection_reason")
+  remarks          String?
 
-  requestedByExternal   String?                  @map("requested_by_external")
-  requestedAt           DateTime                 @default(now()) @map("requested_at")
+  requestedByExternal String?  @map("requested_by_external")
+  requestedAt         DateTime @default(now()) @map("requested_at")
 
-  releasedById          String?                  @map("released_by")
-  releasedByUser        PortalUser?              @relation("PharmacySettlementReleasedBy", fields: [releasedById], references: [id])
-  releasedAt            DateTime?                @map("released_at")
+  releasedById   String?     @map("released_by")
+  releasedByUser PortalUser? @relation("PharmacySettlementReleasedBy", fields: [releasedById], references: [id])
+  releasedAt     DateTime?   @map("released_at")
 
   @@map("hms_pharmacy_settlements")
 }
 
 /// Completed payments only. Financial fields are immutable; bridge delivery metadata may change.
 model HmsPharmacySettlementRelease {
-  id                 String @id @default(uuid())
-  settlementId       String @map("settlement_id")
-  settlement         HmsPharmacySettlement @relation(fields: [settlementId], references: [id], onDelete: Restrict)
-  amount             Decimal @db.Decimal(14, 2)
-  paymentMethod      PaymentMethod @map("payment_method")
-  paymentReference   String? @map("payment_reference")
-  idempotencyKey     String @unique @map("idempotency_key")
-  releasedAt         DateTime @default(now()) @map("released_at")
-  releasedById       String @map("released_by_id")
-  releasedByUser     PortalUser @relation(fields: [releasedById], references: [id], onDelete: Restrict)
-  cashEntryId        String? @unique @map("cash_entry_id")
-  cashEntry          UserCashBalance? @relation(fields: [cashEntryId], references: [id], onDelete: Restrict)
+  id                     String                @id @default(uuid())
+  settlementId           String                @map("settlement_id")
+  settlement             HmsPharmacySettlement @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  amount                 Decimal               @db.Decimal(14, 2)
+  paymentMethod          PaymentMethod         @map("payment_method")
+  paymentReference       String?               @map("payment_reference")
+  idempotencyKey         String                @unique @map("idempotency_key")
+  releasedAt             DateTime              @default(now()) @map("released_at")
+  releasedById           String                @map("released_by_id")
+  releasedByUser         PortalUser            @relation(fields: [releasedById], references: [id], onDelete: Restrict)
+  cashEntryId            String?               @unique @map("cash_entry_id")
+  cashEntry              UserCashBalance?      @relation(fields: [cashEntryId], references: [id], onDelete: Restrict)
   /// Only populated by reviewed historical reconciliation, never guessed from voucher text.
-  legacyExpenseId    String? @unique @map("legacy_expense_id")
-  legacyExpense      Expense? @relation(fields: [legacyExpenseId], references: [id], onDelete: Restrict)
-  reconciliationEvidence String? @map("reconciliation_evidence")
-  remarks            String?
-  bridgeStatus       String @default("RECONCILIATION_REQUIRED") @map("bridge_status")
-  bridgeDeliveredAt  DateTime? @map("bridge_delivered_at")
+  legacyExpenseId        String?               @unique @map("legacy_expense_id")
+  legacyExpense          Expense?              @relation(fields: [legacyExpenseId], references: [id], onDelete: Restrict)
+  reconciliationEvidence String?               @map("reconciliation_evidence")
+  remarks                String?
+  bridgeStatus           String                @default("RECONCILIATION_REQUIRED") @map("bridge_status")
+  bridgeDeliveredAt      DateTime?             @map("bridge_delivered_at")
 
   @@unique([settlementId, paymentReference])
   @@index([releasedAt])
@@ -2506,28 +2554,28 @@ model BiometricRawPunch {
 }
 
 model BiometricDevice {
-  id                    String                   @id @default(uuid())
-  name                  String                   @map("name")
-  brandModel            String?                  @map("brand_model")
-  deviceSerial          String                   @unique @map("device_serial")
-  protocol              String                   @default("HTTP_ADMS") @map("protocol")
-  timezone              String                   @default("Asia/Karachi") @map("timezone")
-  isEnabled             Boolean                  @default(true) @map("is_enabled")
+  id           String  @id @default(uuid())
+  name         String  @map("name")
+  brandModel   String? @map("brand_model")
+  deviceSerial String  @unique @map("device_serial")
+  protocol     String  @default("HTTP_ADMS") @map("protocol")
+  timezone     String  @default("Asia/Karachi") @map("timezone")
+  isEnabled    Boolean @default(true) @map("is_enabled")
 
   // Authentication/registration metadata
-  authMode              String                   @default("DEVICE_SERIAL") @map("auth_mode")
-  sharedSecretEncrypted String?                  @map("shared_secret_encrypted")
+  authMode              String  @default("DEVICE_SERIAL") @map("auth_mode")
+  sharedSecretEncrypted String? @map("shared_secret_encrypted")
 
-  lastSeenAt            DateTime?                @map("last_seen_at")
-  lastPushAt            DateTime?                @map("last_push_at")
-  lastPushStatus        String                   @default("NEVER") @map("last_push_status") // SUCCESS | FAILED | NEVER
-  lastPushMessage       String?                  @map("last_push_message")
+  lastSeenAt      DateTime? @map("last_seen_at")
+  lastPushAt      DateTime? @map("last_push_at")
+  lastPushStatus  String    @default("NEVER") @map("last_push_status") // SUCCESS | FAILED | NEVER
+  lastPushMessage String?   @map("last_push_message")
 
-  createdAt             DateTime                 @default(now()) @map("created_at")
-  updatedAt             DateTime                 @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
-  staffMappings         StaffBiometricIdentity[]
-  rawPunches            BiometricRawPunch[]
+  staffMappings StaffBiometricIdentity[]
+  rawPunches    BiometricRawPunch[]
 
   @@map("biometric_devices")
 }
@@ -2606,17 +2654,17 @@ model AttendanceCorrectionLog {
 /// same period/staff is a new run, an already-approved line is corrected
 /// via a fresh `SalarySlip` adjustment (see §7 follow-up), not overwritten.
 model PayrollRun {
-  id             String           @id @default(uuid())
-  periodType     String           @map("period_type") // DAILY / MONTHLY / CUSTOM
-  periodStart    DateTime         @map("period_start") @db.Date
-  periodEnd      DateTime         @map("period_end") @db.Date
-  departmentId   String?          @map("department_id")
-  department     Department?      @relation(fields: [departmentId], references: [id])
-  category       String?
-  status         SalaryStatus     @default(GENERATED)
-  staffCount     Int              @default(0) @map("staff_count")
-  totalAmount    Decimal          @default(0) @db.Decimal(14, 2) @map("total_amount")
-  skippedStaff   Json             @default("[]") @map("skipped_staff") // [{staffId, fullName, reason}] — no eligible attendance/profile, never silently dropped
+  id           String       @id @default(uuid())
+  periodType   String       @map("period_type") // DAILY / MONTHLY / CUSTOM
+  periodStart  DateTime     @map("period_start") @db.Date
+  periodEnd    DateTime     @map("period_end") @db.Date
+  departmentId String?      @map("department_id")
+  department   Department?  @relation(fields: [departmentId], references: [id])
+  category     String?
+  status       SalaryStatus @default(GENERATED)
+  staffCount   Int          @default(0) @map("staff_count")
+  totalAmount  Decimal      @default(0) @map("total_amount") @db.Decimal(14, 2)
+  skippedStaff Json         @default("[]") @map("skipped_staff") // [{staffId, fullName, reason}] — no eligible attendance/profile, never silently dropped
 
   lines SalarySlip[]
 
@@ -2655,7 +2703,7 @@ model SalarySlip {
   approvedByUser       PortalUser?  @relation("SalarySlipApprovedBy", fields: [approvedById], references: [id])
   approvedAt           DateTime?    @map("approved_at")
 
-  payments SalaryPayment[]
+  payments          SalaryPayment[]
   correctionEntries SalaryAdjustment[]
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -2664,61 +2712,64 @@ model SalarySlip {
 }
 
 model SalaryPayment {
-  requestKey String? @unique @map("request_key")
-  reversalOfId String? @unique @map("reversal_of_id")
-  reversalOf SalaryPayment? @relation("SalaryPaymentReversal", fields: [reversalOfId], references: [id])
-  reversal SalaryPayment? @relation("SalaryPaymentReversal")
-  reversalReason String? @map("reversal_reason")
-  cashEntryId String? @unique @map("cash_entry_id")
-  cashEntry UserCashBalance? @relation(fields: [cashEntryId], references: [id])
-  id           String        @id @default(uuid())
-  salarySlipId String        @map("salary_slip_id")
-  salarySlip   SalarySlip    @relation(fields: [salarySlipId], references: [id])
-  amount       Decimal       @db.Decimal(14, 2)
-  method       PaymentMethod
-  reference    String?
-  paidById     String        @map("paid_by")
-  paidAt       DateTime      @default(now()) @map("paid_at")
+  requestKey     String?          @unique @map("request_key")
+  reversalOfId   String?          @unique @map("reversal_of_id")
+  reversalOf     SalaryPayment?   @relation("SalaryPaymentReversal", fields: [reversalOfId], references: [id])
+  reversal       SalaryPayment?   @relation("SalaryPaymentReversal")
+  reversalReason String?          @map("reversal_reason")
+  cashEntryId    String?          @unique @map("cash_entry_id")
+  cashEntry      UserCashBalance? @relation(fields: [cashEntryId], references: [id])
+  id             String           @id @default(uuid())
+  salarySlipId   String           @map("salary_slip_id")
+  salarySlip     SalarySlip       @relation(fields: [salarySlipId], references: [id])
+  amount         Decimal          @db.Decimal(14, 2)
+  method         PaymentMethod
+  reference      String?
+  paidById       String           @map("paid_by")
+  paidAt         DateTime         @default(now()) @map("paid_at")
 
   @@map("salary_payments")
 }
 
 /// Append-only net salary correction; the generated slip remains immutable.
 model SalaryAdjustment {
-  id String @id @default(uuid())
-  salarySlipId String @map("salary_slip_id")
-  salarySlip SalarySlip @relation(fields: [salarySlipId], references: [id])
-  amount Decimal @db.Decimal(14, 2)
-  reason String
-  createdById String @map("created_by")
-  createdAt DateTime @default(now()) @map("created_at")
+  id           String     @id @default(uuid())
+  salarySlipId String     @map("salary_slip_id")
+  salarySlip   SalarySlip @relation(fields: [salarySlipId], references: [id])
+  amount       Decimal    @db.Decimal(14, 2)
+  reason       String
+  createdById  String     @map("created_by")
+  createdAt    DateTime   @default(now()) @map("created_at")
+
   @@map("salary_adjustments")
 }
 
 model CommissionRun {
-  id String @id @default(uuid())
-  periodType String @map("period_type")
-  periodStart DateTime @db.Date @map("period_start")
-  periodEnd DateTime @db.Date @map("period_end")
-  filters Json
-  status CommissionStatus @default(GENERATED)
-  totalAmount Decimal @db.Decimal(14, 2) @map("total_amount")
-  generatedById String @map("generated_by")
-  generatedAt DateTime @default(now()) @map("generated_at")
-  approvedById String? @map("approved_by")
-  approvedAt DateTime? @map("approved_at")
-  lines DoctorCommissionAccrual[]
+  id            String                    @id @default(uuid())
+  periodType    String                    @map("period_type")
+  periodStart   DateTime                  @map("period_start") @db.Date
+  periodEnd     DateTime                  @map("period_end") @db.Date
+  filters       Json
+  status        CommissionStatus          @default(GENERATED)
+  totalAmount   Decimal                   @map("total_amount") @db.Decimal(14, 2)
+  generatedById String                    @map("generated_by")
+  generatedAt   DateTime                  @default(now()) @map("generated_at")
+  approvedById  String?                   @map("approved_by")
+  approvedAt    DateTime?                 @map("approved_at")
+  lines         DoctorCommissionAccrual[]
+
   @@map("commission_runs")
 }
 
 model CommissionAdjustment {
-  id String @id @default(uuid())
-  accrualId String @map("accrual_id")
-  accrual DoctorCommissionAccrual @relation(fields: [accrualId], references: [id])
-  amount Decimal @db.Decimal(14, 2)
-  reason String
-  createdById String @map("created_by")
-  createdAt DateTime @default(now()) @map("created_at")
+  id          String                  @id @default(uuid())
+  accrualId   String                  @map("accrual_id")
+  accrual     DoctorCommissionAccrual @relation(fields: [accrualId], references: [id])
+  amount      Decimal                 @db.Decimal(14, 2)
+  reason      String
+  createdById String                  @map("created_by")
+  createdAt   DateTime                @default(now()) @map("created_at")
+
   @@map("commission_adjustments")
 }
 
@@ -2750,26 +2801,26 @@ model DoctorCommissionRule {
 
 /// = §6.7 `commission_statements`, renamed `DoctorCommissionAccrual`.
 model DoctorCommissionAccrual {
-  id                String           @id @default(uuid())
-  staffId           String           @map("staff_id")
-  doctor            Staff            @relation("CommissionAccrualDoctor", fields: [staffId], references: [id])
-  invoiceLineItemId String           @map("invoice_line_item_id") // one immutable earning entry per collection event
-  invoiceLineItem   InvoiceLineItem  @relation("CommissionAccrualLine", fields: [invoiceLineItemId], references: [id])
-  periodType        String           @map("period_type")
-  periodStart       DateTime         @map("period_start") @db.Date
-  periodEnd         DateTime         @map("period_end") @db.Date
-  commissionAmount  Decimal          @map("commission_amount") @db.Decimal(14, 2)
-  ruleSnapshot      Json             @map("rule_snapshot")
-  collectionEventId String? @unique @map("collection_event_id")
-  collectionEvent CommissionCollectionEvent? @relation(fields: [collectionEventId], references: [id])
-  commissionRunId String? @map("commission_run_id")
-  commissionRun CommissionRun? @relation(fields: [commissionRunId], references: [id])
-  generatedSnapshot Json? @map("generated_snapshot")
-  adjustments CommissionAdjustment[]
-  status            CommissionStatus @default(ACCRUED)
-  approvedById      String?          @map("approved_by")
-  approvedByUser    PortalUser?      @relation("CommissionAccrualApprovedBy", fields: [approvedById], references: [id])
-  approvedAt        DateTime?        @map("approved_at")
+  id                String                     @id @default(uuid())
+  staffId           String                     @map("staff_id")
+  doctor            Staff                      @relation("CommissionAccrualDoctor", fields: [staffId], references: [id])
+  invoiceLineItemId String                     @map("invoice_line_item_id") // one immutable earning entry per collection event
+  invoiceLineItem   InvoiceLineItem            @relation("CommissionAccrualLine", fields: [invoiceLineItemId], references: [id])
+  periodType        String                     @map("period_type")
+  periodStart       DateTime                   @map("period_start") @db.Date
+  periodEnd         DateTime                   @map("period_end") @db.Date
+  commissionAmount  Decimal                    @map("commission_amount") @db.Decimal(14, 2)
+  ruleSnapshot      Json                       @map("rule_snapshot")
+  collectionEventId String?                    @unique @map("collection_event_id")
+  collectionEvent   CommissionCollectionEvent? @relation(fields: [collectionEventId], references: [id])
+  commissionRunId   String?                    @map("commission_run_id")
+  commissionRun     CommissionRun?             @relation(fields: [commissionRunId], references: [id])
+  generatedSnapshot Json?                      @map("generated_snapshot")
+  adjustments       CommissionAdjustment[]
+  status            CommissionStatus           @default(ACCRUED)
+  approvedById      String?                    @map("approved_by")
+  approvedByUser    PortalUser?                @relation("CommissionAccrualApprovedBy", fields: [approvedById], references: [id])
+  approvedAt        DateTime?                  @map("approved_at")
 
   payouts   CommissionPayout[]
   reversals CommissionReversal[]
@@ -2782,13 +2833,13 @@ model DoctorCommissionAccrual {
 
 /// = §6.7 `commission_payments`, renamed `CommissionPayout`.
 model CommissionPayout {
-  requestKey String? @unique @map("request_key")
-  reversalOfId String? @unique @map("reversal_of_id")
-  reversalOf CommissionPayout? @relation("CommissionPayoutReversal", fields: [reversalOfId], references: [id])
-  reversal CommissionPayout? @relation("CommissionPayoutReversal")
-  reversalReason String? @map("reversal_reason")
-  cashEntryId String? @unique @map("cash_entry_id")
-  cashEntry UserCashBalance? @relation(fields: [cashEntryId], references: [id])
+  requestKey                String?                 @unique @map("request_key")
+  reversalOfId              String?                 @unique @map("reversal_of_id")
+  reversalOf                CommissionPayout?       @relation("CommissionPayoutReversal", fields: [reversalOfId], references: [id])
+  reversal                  CommissionPayout?       @relation("CommissionPayoutReversal")
+  reversalReason            String?                 @map("reversal_reason")
+  cashEntryId               String?                 @unique @map("cash_entry_id")
+  cashEntry                 UserCashBalance?        @relation(fields: [cashEntryId], references: [id])
   id                        String                  @id @default(uuid())
   doctorCommissionAccrualId String                  @map("doctor_commission_accrual_id")
   doctorCommissionAccrual   DoctorCommissionAccrual @relation(fields: [doctorCommissionAccrualId], references: [id])
@@ -2805,17 +2856,17 @@ model CommissionPayout {
 /// = §6.7 `commission_reversals`. Refund/cancellation after commission
 /// generation creates a linked reversal — never a silent delete (D16 p.21).
 model CommissionReversal {
-  id                        String                  @id @default(uuid())
-  doctorCommissionAccrualId String                  @map("doctor_commission_accrual_id")
-  doctorCommissionAccrual   DoctorCommissionAccrual @relation(fields: [doctorCommissionAccrualId], references: [id])
-  reversalAmount            Decimal                 @map("reversal_amount") @db.Decimal(14, 2)
-  taxAmount Decimal? @db.Decimal(14, 2) @map("tax_amount")
-  collectionEventId String? @map("collection_event_id")
-  collectionEvent CommissionCollectionEvent? @relation(fields: [collectionEventId], references: [id])
+  id                        String                     @id @default(uuid())
+  doctorCommissionAccrualId String                     @map("doctor_commission_accrual_id")
+  doctorCommissionAccrual   DoctorCommissionAccrual    @relation(fields: [doctorCommissionAccrualId], references: [id])
+  reversalAmount            Decimal                    @map("reversal_amount") @db.Decimal(14, 2)
+  taxAmount                 Decimal?                   @map("tax_amount") @db.Decimal(14, 2)
+  collectionEventId         String?                    @map("collection_event_id")
+  collectionEvent           CommissionCollectionEvent? @relation(fields: [collectionEventId], references: [id])
   reason                    String
-  source                    String @default("REFUND")
-  reversedById              String                  @map("reversed_by")
-  reversedAt                DateTime                @default(now()) @map("reversed_at")
+  source                    String                     @default("REFUND")
+  reversedById              String                     @map("reversed_by")
+  reversedAt                DateTime                   @default(now()) @map("reversed_at")
 
   @@map("commission_reversals")
 }
@@ -2855,7 +2906,7 @@ model HospitalNotification {
   type            String   @default("info") // "info" | "urgent" | "warning" | "success"
   module          String   @default("General") // "Admissions" | "FrontDesk" | "Billing" | "Pharmacy"
   targetPortal    String?  @map("target_portal") // "admission" | "front-desk" | "all"
-  actionUrl       String?  @map("action_url")   // e.g. "/admission/planned_admissions", "/front-desk/billing_pending_discharges"
+  actionUrl       String?  @map("action_url") // e.g. "/admission/planned_admissions", "/front-desk/billing_pending_discharges"
   referenceId     String?  @map("reference_id") // e.g. admissionId, invoiceId
   isRead          Boolean  @default(false) @map("is_read")
   createdAt       DateTime @default(now()) @map("created_at")
@@ -2863,8 +2914,8 @@ model HospitalNotification {
   recipientUserId String?  @map("recipient_user_id")
   isBroadcast     Boolean  @default(false) @map("is_broadcast")
 
-  recipientUser   PortalUser?                 @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
-  reads           HospitalNotificationRead[]  @relation("NotificationReads")
+  recipientUser PortalUser?                @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
+  reads         HospitalNotificationRead[] @relation("NotificationReads")
 
   @@index([targetPortal, isRead])
   @@index([recipientUserId, isRead])
@@ -2879,14 +2930,13 @@ model HospitalNotificationRead {
   userId         String   @map("user_id")
   readAt         DateTime @default(now()) @map("read_at")
 
-  notification   HospitalNotification @relation("NotificationReads", fields: [notificationId], references: [id], onDelete: Cascade)
-  user           PortalUser           @relation("UserNotificationReads", fields: [userId], references: [id], onDelete: Cascade)
+  notification HospitalNotification @relation("NotificationReads", fields: [notificationId], references: [id], onDelete: Cascade)
+  user         PortalUser           @relation("UserNotificationReads", fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([notificationId, userId])
   @@index([userId])
   @@map("hospital_notification_reads")
 }
-
 
 /// Staff Add Wizard step 6 — day-wise timing (Staff Portal Access Salary Commission.pdf §8).
 /// One row per weekday; `useShiftDefault` rows take their times from the assigned Shift.
@@ -2963,18 +3013,18 @@ enum ExpenseStatus {
 
 model Expense {
   pharmacySettlementRelease HmsPharmacySettlementRelease?
-  id            String          @id @default(uuid())
-  expenseNumber String          @unique @map("expense_number") // EXP-26-0001
-  expenseDate   DateTime        @map("expense_date") @db.Date
-  category      ExpenseCategory
-  amount        Decimal         @db.Decimal(14, 2)
-  paymentMethod PaymentMethod   @map("payment_method")
-  paidTo        String          @map("paid_to") // vendor / payee
-  reference     String? // bill / cheque / transaction no.
-  description   String?
-  departmentId  String?         @map("department_id")
-  department    Department?     @relation(fields: [departmentId], references: [id])
-  status        ExpenseStatus   @default(ACTIVE)
+  id                        String                        @id @default(uuid())
+  expenseNumber             String                        @unique @map("expense_number") // EXP-26-0001
+  expenseDate               DateTime                      @map("expense_date") @db.Date
+  category                  ExpenseCategory
+  amount                    Decimal                       @db.Decimal(14, 2)
+  paymentMethod             PaymentMethod                 @map("payment_method")
+  paidTo                    String                        @map("paid_to") // vendor / payee
+  reference                 String? // bill / cheque / transaction no.
+  description               String?
+  departmentId              String?                       @map("department_id")
+  department                Department?                   @relation(fields: [departmentId], references: [id])
+  status                    ExpenseStatus                 @default(ACTIVE)
 
   voidReason   String?     @map("void_reason")
   voidedAt     DateTime?   @map("voided_at")
@@ -2995,17 +3045,18 @@ model Expense {
 
 // Append-only commission recognition journal; CONTRACT events freeze eligibility/rules.
 model CommissionCollectionEvent {
-  id String @id @default(uuid())
-  sourceKey String @unique @map("source_key")
-  invoiceLineItemId String @map("invoice_line_item_id")
-  invoiceLineItem InvoiceLineItem @relation(fields: [invoiceLineItemId], references: [id])
-  occurredAt DateTime @map("occurred_at")
-  collectedAmount Decimal @db.Decimal(14, 2) @map("collected_amount")
-  commissionAmount Decimal @db.Decimal(14, 2) @map("commission_amount")
-  ruleSnapshot Json @map("rule_snapshot")
-  accrual DoctorCommissionAccrual?
-  reversals CommissionReversal[]
-  createdAt DateTime @default(now()) @map("created_at")
+  id                String                   @id @default(uuid())
+  sourceKey         String                   @unique @map("source_key")
+  invoiceLineItemId String                   @map("invoice_line_item_id")
+  invoiceLineItem   InvoiceLineItem          @relation(fields: [invoiceLineItemId], references: [id])
+  occurredAt        DateTime                 @map("occurred_at")
+  collectedAmount   Decimal                  @map("collected_amount") @db.Decimal(14, 2)
+  commissionAmount  Decimal                  @map("commission_amount") @db.Decimal(14, 2)
+  ruleSnapshot      Json                     @map("rule_snapshot")
+  accrual           DoctorCommissionAccrual?
+  reversals         CommissionReversal[]
+  createdAt         DateTime                 @default(now()) @map("created_at")
+
   @@index([invoiceLineItemId, occurredAt])
   @@map("commission_collection_events")
 }
