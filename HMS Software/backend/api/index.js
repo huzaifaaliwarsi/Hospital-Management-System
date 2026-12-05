@@ -51783,7 +51783,7 @@ function splitIntoMonthSlices(start, end) {
   return slices;
 }
 function computeSalaryAmounts(profile, working, periodStart, periodEnd, records) {
-  const zero3 = new import_library21.Decimal(0);
+  const zero4 = new import_library21.Decimal(0);
   const scheduledPayableDays = countWorkingDays(utcDay(periodStart), utcDay(periodEnd), working);
   if (scheduledPayableDays === 0) return null;
   const base = profile.baseAmount;
@@ -51806,15 +51806,15 @@ function computeSalaryAmounts(profile, working, periodStart, periodEnd, records)
     }
   }
   let monthlyScheduledDays = scheduledPayableDays;
-  let dailyRate = zero3;
-  let periodBaseAmount = zero3;
-  let earnedBase = zero3;
-  let attendanceDeductions = zero3;
+  let dailyRate = zero4;
+  let periodBaseAmount = zero4;
+  let earnedBase = zero4;
+  let attendanceDeductions = zero4;
   if (isMonthly) {
     const slices = splitIntoMonthSlices(periodStart, periodEnd);
-    let totalPeriodBase = zero3;
-    let totalEarnedBase = zero3;
-    let totalAttendanceDeductions = zero3;
+    let totalPeriodBase = zero4;
+    let totalEarnedBase = zero4;
+    let totalAttendanceDeductions = zero4;
     let totalCalendarDays = 0;
     for (const slice of slices) {
       const sliceDailyRate = base.div(slice.daysInMonth);
@@ -51829,27 +51829,27 @@ function computeSalaryAmounts(profile, working, periodStart, periodEnd, records)
         const eq = PAYABLE_EQUIVALENT[r.status] ?? 0;
         attendanceEquivalentInSlice += eq;
       }
-      const unpaidInSlice = import_library21.Decimal.max(new import_library21.Decimal(scheduledInSlice).minus(attendanceEquivalentInSlice), zero3);
-      let sliceBase = zero3;
-      let sliceDeductions = zero3;
-      let sliceEarned = zero3;
+      const unpaidInSlice = import_library21.Decimal.max(new import_library21.Decimal(scheduledInSlice).minus(attendanceEquivalentInSlice), zero4);
+      let sliceBase = zero4;
+      let sliceDeductions = zero4;
+      let sliceEarned = zero4;
       if (slice.isFullMonth) {
         sliceBase = base;
         if (attendanceEquivalentInSlice === 0 && scheduledInSlice > 0) {
           sliceDeductions = sliceBase;
-          sliceEarned = zero3;
+          sliceEarned = zero4;
         } else {
           sliceDeductions = import_library21.Decimal.min(sliceDailyRate.mul(unpaidInSlice), sliceBase);
-          sliceEarned = import_library21.Decimal.max(sliceBase.minus(sliceDeductions), zero3);
+          sliceEarned = import_library21.Decimal.max(sliceBase.minus(sliceDeductions), zero4);
         }
       } else {
         sliceBase = sliceDailyRate.mul(slice.calendarDays);
         if (attendanceEquivalentInSlice === 0 && scheduledInSlice > 0) {
           sliceDeductions = sliceBase;
-          sliceEarned = zero3;
+          sliceEarned = zero4;
         } else {
           sliceDeductions = import_library21.Decimal.min(sliceDailyRate.mul(unpaidInSlice), sliceBase);
-          sliceEarned = import_library21.Decimal.max(sliceBase.minus(sliceDeductions), zero3);
+          sliceEarned = import_library21.Decimal.max(sliceBase.minus(sliceDeductions), zero4);
         }
       }
       totalPeriodBase = totalPeriodBase.plus(sliceBase);
@@ -51864,18 +51864,18 @@ function computeSalaryAmounts(profile, working, periodStart, periodEnd, records)
       dailyRate = base.div(slices[0].daysInMonth);
     } else {
       monthlyScheduledDays = totalCalendarDays;
-      dailyRate = totalCalendarDays > 0 ? totalPeriodBase.div(totalCalendarDays) : zero3;
+      dailyRate = totalCalendarDays > 0 ? totalPeriodBase.div(totalCalendarDays) : zero4;
     }
   } else {
     dailyRate = base;
     periodBaseAmount = base.mul(scheduledPayableDays);
     earnedBase = base.mul(attendanceEquivalentDays);
-    attendanceDeductions = import_library21.Decimal.max(periodBaseAmount.minus(earnedBase), zero3);
+    attendanceDeductions = import_library21.Decimal.max(periodBaseAmount.minus(earnedBase), zero4);
   }
   const allowances = profile.fixedAllowance;
   const otherDeductions = profile.fixedDeduction;
   const grossAmount = earnedBase.plus(allowances);
-  let tax = zero3;
+  let tax = zero4;
   if (profile.salaryTaxMethod === "PERCENTAGE" && profile.salaryTaxValue) {
     tax = grossAmount.mul(profile.salaryTaxValue).div(100);
   } else if (profile.salaryTaxMethod === "FIXED" && profile.salaryTaxValue) {
@@ -51883,7 +51883,7 @@ function computeSalaryAmounts(profile, working, periodStart, periodEnd, records)
   }
   const lateDeduction = computeTimingDeduction(readDeductionRule(profile.deductionRules, "late"), lateMinutes, lateOccurrences, dailyRate);
   const earlyExitDeduction = computeTimingDeduction(readDeductionRule(profile.deductionRules, "early_exit"), earlyExitMinutes, earlyExitOccurrences, dailyRate);
-  const netAmount = import_library21.Decimal.max(grossAmount.minus(tax).minus(otherDeductions).minus(lateDeduction).minus(earlyExitDeduction), zero3);
+  const netAmount = import_library21.Decimal.max(grossAmount.minus(tax).minus(otherDeductions).minus(lateDeduction).minus(earlyExitDeduction), zero4);
   const money = (amount) => amount.toDecimalPlaces(2);
   return {
     monthlyScheduledDays,
@@ -56579,8 +56579,160 @@ var cash_routes_default = router20;
 // src/modules/reports/reports.routes.ts
 var import_express22 = __toESM(require_express2());
 
-// src/modules/reports/frontdeskBilling.service.ts
+// src/modules/reports/overviewSalesSummary.service.ts
 var import_library32 = require("@prisma/client/runtime/library");
+var zero2 = () => new import_library32.Decimal(0);
+function localParts2(date, timezone) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(date);
+  const get = (type) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  return { year: get("year"), month: get("month"), day: get("day"), hour: get("hour"), minute: get("minute"), second: get("second") };
+}
+function localDateStartUtc(date, timezone) {
+  const [year, month, day2] = date.split("-").map(Number);
+  const naive = Date.UTC(year, month - 1, day2);
+  let result = new Date(naive);
+  for (let i = 0; i < 2; i += 1) {
+    const p = localParts2(result, timezone);
+    const represented = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+    result = new Date(naive - (represented - naive));
+  }
+  return result;
+}
+function resolveHospitalRange(query, timezone) {
+  const now = /* @__PURE__ */ new Date();
+  const today = hospitalClock(now, timezone).date;
+  let from = today;
+  let to = today;
+  if (query.preset === "custom" && query.fromDate && query.toDate) {
+    from = query.fromDate;
+    to = query.toDate;
+  } else if (query.preset === "yesterday") {
+    from = to = addCalendarDays(today, -1);
+  } else if (query.preset === "this_week") {
+    const d = localDateStartUtc(today, timezone);
+    const day2 = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(d);
+    const offset = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(day2);
+    from = addCalendarDays(today, -(offset === 0 ? 6 : offset - 1));
+  } else if (query.preset === "this_month") {
+    from = `${today.slice(0, 7)}-01`;
+  }
+  const start = localDateStartUtc(from, timezone);
+  const end = new Date(localDateStartUtc(addCalendarDays(to, 1), timezone).getTime() - 1);
+  return { start, end, from, to, label: from === to ? from : `${from} to ${to}` };
+}
+function encounterWhere(encounterType) {
+  return encounterType === "OPD" ? { OR: [{ encounterType: "OPD" }, { sourceType: "APPOINTMENT", encounterType: null }] } : { encounterType };
+}
+function asNumber(value) {
+  return Number(value ?? 0);
+}
+var overviewSalesSummaryService = {
+  async getReport(query) {
+    const profile = await prisma.hospitalProfile.findFirst({ select: { name: true, timezone: true } });
+    const timezone = profile?.timezone || DEFAULT_HOSPITAL_TIMEZONE;
+    const range = resolveHospitalRange(query, timezone);
+    const invoiceWhere = {
+      ...encounterWhere(query.encounterType),
+      createdAt: { gte: range.start, lte: range.end },
+      ...query.status && query.status !== "VOID" ? { status: query.status } : { status: { not: "VOID" } },
+      ...query.payerType === "PANEL" ? { panelPatientId: { not: null } } : query.payerType === "SELF_PAY" ? { panelPatientId: null } : {}
+    };
+    const asOfWhere = { ...encounterWhere(query.encounterType), createdAt: { lte: range.end }, status: { not: "VOID" }, ...query.payerType === "PANEL" ? { panelPatientId: { not: null } } : query.payerType === "SELF_PAY" ? { panelPatientId: null } : {} };
+    const [invoices, asOfInvoices, receipts, asOfReceipts, remittances] = await Promise.all([
+      prisma.hospitalInvoice.findMany({
+        where: invoiceWhere,
+        select: {
+          id: true,
+          status: true,
+          panelPatientId: true,
+          selfPayEncounterId: true,
+          panelReceivable: true,
+          total: true,
+          lines: { select: { id: true, billingSource: true, lineGross: true, discountAmount: true, lineNet: true, serviceRate: { select: { departmentId: true, name: true, department: { select: { id: true, name: true, code: true, fulfillmentOwnership: true, outsourcedProvider: { select: { name: true } } } } } } } }
+        }
+      }),
+      prisma.hospitalInvoice.findMany({ where: asOfWhere, select: { total: true, panelReceivable: true } }),
+      prisma.paymentReceipt.findMany({
+        where: { ...signedReceiptWhere, collectedAt: { gte: range.start, lte: range.end }, hospitalInvoice: { ...encounterWhere(query.encounterType), ...query.payerType === "PANEL" ? { panelPatientId: { not: null } } : query.payerType === "SELF_PAY" ? { panelPatientId: null } : {} } },
+        select: { amount: true, method: true, paymentAccount: true, isReversed: true, hospitalInvoice: { select: { status: true, lines: { select: { billingSource: true, lineNet: true } } } } }
+      }),
+      prisma.paymentReceipt.findMany({
+        where: { ...signedReceiptWhere, collectedAt: { lte: range.end }, hospitalInvoice: { ...encounterWhere(query.encounterType), ...query.payerType === "PANEL" ? { panelPatientId: { not: null } } : query.payerType === "SELF_PAY" ? { panelPatientId: null } : {} } },
+        select: { amount: true, isReversed: true, hospitalInvoice: { select: { lines: { select: { billingSource: true } } } } }
+      }),
+      prisma.panelRemittanceAllocation.findMany({
+        where: { panelRemittance: { receivedAt: { lte: range.end } }, hospitalInvoice: asOfWhere },
+        select: { allocatedAmount: true, panelRemittance: { select: { receivedAt: true } } }
+      })
+    ]);
+    const groups = /* @__PURE__ */ new Map();
+    let gross = zero2(), discounts = zero2(), net = zero2();
+    const patientIds = /* @__PURE__ */ new Set();
+    const warnings = [];
+    for (const invoice of invoices) {
+      if (invoice.panelPatientId) patientIds.add(`panel:${invoice.panelPatientId}`);
+      else if (invoice.selfPayEncounterId) patientIds.add(`selfpay:${invoice.selfPayEncounterId}`);
+      for (const line of invoice.lines) {
+        if (line.billingSource === "PHARMACY") continue;
+        const department2 = line.serviceRate?.department;
+        const key = department2?.id ?? `legacy:${line.serviceRate?.departmentId ?? "unclassified"}`;
+        const row = groups.get(key) ?? { key, label: department2?.name ?? "Unclassified / legacy", departmentId: department2?.id ?? null, ownership: department2?.fulfillmentOwnership ?? null, providerName: department2?.outsourcedProvider?.name ?? null, grossSale: zero2(), discounts: zero2(), netSale: zero2() };
+        row.grossSale = row.grossSale.plus(line.lineGross);
+        row.discounts = row.discounts.plus(line.discountAmount);
+        row.netSale = row.netSale.plus(line.lineNet);
+        groups.set(key, row);
+        gross = gross.plus(line.lineGross);
+        discounts = discounts.plus(line.discountAmount);
+        net = net.plus(line.lineNet);
+      }
+    }
+    for (const invoice of invoices) {
+      if (invoice.lines.some((line) => line.billingSource === "PHARMACY") && invoice.lines.some((line) => line.billingSource !== "PHARMACY")) warnings.push(`Invoice ${invoice.id} contains Pharmacy and hospital lines; Pharmacy lines were excluded.`);
+    }
+    const byMethod = {};
+    const byAccount = /* @__PURE__ */ new Map();
+    let refunds = zero2(), collections = zero2();
+    for (const receipt of receipts) {
+      const hasHospitalLine = receipt.hospitalInvoice?.lines.some((line) => line.billingSource !== "PHARMACY") ?? true;
+      if (!hasHospitalLine) continue;
+      const amount = receipt.amount;
+      const signed = receipt.isReversed && amount.gte(0) ? zero2() : amount;
+      if (amount.lt(0)) refunds = refunds.plus(amount.abs());
+      if (!receipt.isReversed || amount.lt(0)) collections = collections.plus(signed);
+      byMethod[receipt.method] = (byMethod[receipt.method] ?? zero2()).plus(signed);
+      if (receipt.method !== "CASH") {
+        const key = receipt.paymentAccount ?? "Legacy / account not recorded";
+        byAccount.set(key, (byAccount.get(key) ?? zero2()).plus(signed));
+      }
+    }
+    const panelReceivables = asOfInvoices.reduce((sum2, invoice) => sum2.plus(invoice.panelReceivable), zero2());
+    const realizedRemittances = remittances.reduce((sum2, row) => sum2.plus(row.allocatedAmount), zero2());
+    const asOfCollected = asOfReceipts.reduce((sum2, receipt) => {
+      const hasHospitalLine = receipt.hospitalInvoice?.lines.some((line) => line.billingSource !== "PHARMACY") ?? true;
+      if (!hasHospitalLine || receipt.isReversed && receipt.amount.gte(0)) return sum2;
+      return sum2.plus(receipt.amount);
+    }, zero2());
+    const outstanding = asOfInvoices.reduce((sum2, invoice) => sum2.plus(invoice.total), zero2()).minus(asOfCollected).minus(realizedRemittances);
+    const uniquePatientCount = patientIds.size;
+    return {
+      hospitalName: profile?.name ?? "CH Sharif & Saeed Hospital",
+      reportTitle: `${query.encounterType === "OBSERVATION" ? "OBS" : query.encounterType === "EMERGENCY" ? "ER" : "OPD"} SALES SUMMARY`,
+      period: { label: range.label, from: range.from, to: range.to, timezone, start: range.start.toISOString(), end: range.end.toISOString() },
+      scope: { encounterType: query.encounterType },
+      counts: { invoiceCount: invoices.length, uniquePatientCount },
+      breakdown: [...groups.values()].filter((row) => row.netSale.gt(0)).map((row) => ({ ...row, grossSale: asNumber(row.grossSale), discounts: asNumber(row.discounts), netSale: asNumber(row.netSale) })),
+      billing: { grossSale: asNumber(gross), discounts: asNumber(discounts), netSale: asNumber(net), voidedInvoiceCount: 0 },
+      refunds: { postedInPeriod: asNumber(refunds), count: receipts.filter((r) => r.amount.lt(0)).length, lineAllocation: "UNALLOCATED_INVOICE_LEVEL" },
+      collections: { netPosted: asNumber(collections), byMethod: Object.entries(byMethod).map(([method, amount]) => ({ method, amount: asNumber(amount) })), byAccount: [...byAccount.entries()].map(([account, amount]) => ({ account, amount: asNumber(amount) })) },
+      panel: { receivablesBilled: asNumber(panelReceivables), realizedRemittances: asNumber(realizedRemittances) },
+      outstandingAsOfEnd: Math.max(0, asNumber(outstanding)),
+      reconciliation: { lineNetDifference: asNumber(net.minus(invoices.reduce((sum2, invoice) => sum2.plus(invoice.total), zero2()))), warnings: [...warnings, ...net.minus(invoices.reduce((sum2, invoice) => sum2.plus(invoice.total), zero2())).abs().gt(0.01) ? ["Non-Pharmacy service-line net differs from invoice total; excluded Pharmacy or legacy lines may explain the difference."] : []] }
+    };
+  }
+};
+
+// src/modules/reports/frontdeskBilling.service.ts
+var import_library33 = require("@prisma/client/runtime/library");
 var frontdeskBillingReportService = {
   async getReport(query) {
     const { start, end, label } = resolveDateRange(query);
@@ -56606,28 +56758,28 @@ var frontdeskBillingReportService = {
         }
       })
     ]);
-    const zero3 = () => new import_library32.Decimal(0);
-    const byMethod = { CASH: zero3(), CARD: zero3(), BANK: zero3(), ONLINE: zero3() };
+    const zero4 = () => new import_library33.Decimal(0);
+    const byMethod = { CASH: zero4(), CARD: zero4(), BANK: zero4(), ONLINE: zero4() };
     const byAccount = {};
-    let collected = zero3(), refunds = zero3();
+    let collected = zero4(), refunds = zero4();
     for (const receipt of receipts) {
-      const amount = allocateCollection(receipt).filter((a) => !deptId || a.departmentId === deptId).reduce((sum2, a) => sum2.plus(a.amount), zero3());
+      const amount = allocateCollection(receipt).filter((a) => !deptId || a.departmentId === deptId).reduce((sum2, a) => sum2.plus(a.amount), zero4());
       byMethod[receipt.method] = byMethod[receipt.method].plus(amount);
       if (receipt.method !== "CASH") {
         const account = receipt.paymentAccount ?? "Legacy / account not recorded";
-        byAccount[account] = (byAccount[account] ?? zero3()).plus(amount);
+        byAccount[account] = (byAccount[account] ?? zero4()).plus(amount);
       }
       collected = collected.plus(amount);
       if (amount.lt(0)) refunds = refunds.minus(amount);
     }
-    let totalGross = zero3(), totalDiscounts = zero3(), totalNet = zero3(), totalOutstanding = zero3(), invoiceCount = 0;
+    let totalGross = zero4(), totalDiscounts = zero4(), totalNet = zero4(), totalOutstanding = zero4(), invoiceCount = 0;
     const invoiceCountsByStatus = {};
     const byCategory = {
-      OPD: { category: "OPD", invoiceCount: 0, gross: zero3(), discounts: zero3(), net: zero3(), paid: zero3(), outstanding: zero3() },
-      OBSERVATION: { category: "Observation", invoiceCount: 0, gross: zero3(), discounts: zero3(), net: zero3(), paid: zero3(), outstanding: zero3() },
-      EMERGENCY: { category: "Emergency", invoiceCount: 0, gross: zero3(), discounts: zero3(), net: zero3(), paid: zero3(), outstanding: zero3() },
-      ADMISSION: { category: "Admission", invoiceCount: 0, gross: zero3(), discounts: zero3(), net: zero3(), paid: zero3(), outstanding: zero3() },
-      CUSTOM: { category: "Custom Billing", invoiceCount: 0, gross: zero3(), discounts: zero3(), net: zero3(), paid: zero3(), outstanding: zero3() }
+      OPD: { category: "OPD", invoiceCount: 0, gross: zero4(), discounts: zero4(), net: zero4(), paid: zero4(), outstanding: zero4() },
+      OBSERVATION: { category: "Observation", invoiceCount: 0, gross: zero4(), discounts: zero4(), net: zero4(), paid: zero4(), outstanding: zero4() },
+      EMERGENCY: { category: "Emergency", invoiceCount: 0, gross: zero4(), discounts: zero4(), net: zero4(), paid: zero4(), outstanding: zero4() },
+      ADMISSION: { category: "Admission", invoiceCount: 0, gross: zero4(), discounts: zero4(), net: zero4(), paid: zero4(), outstanding: zero4() },
+      CUSTOM: { category: "Custom Billing", invoiceCount: 0, gross: zero4(), discounts: zero4(), net: zero4(), paid: zero4(), outstanding: zero4() }
     };
     const getInvCategoryKey = (inv) => {
       if (inv.sourceType === "ADMISSION") return "ADMISSION";
@@ -56637,7 +56789,7 @@ var frontdeskBillingReportService = {
       return "OPD";
     };
     for (const inv of allInvoices.map(invoiceAsOf)) {
-      const scoped = (amount, basis) => allocateInvoiceAmount(amount, inv, basis).filter((a) => !deptId || a.departmentId === deptId).reduce((sum2, a) => sum2.plus(a.amount), zero3());
+      const scoped = (amount, basis) => allocateInvoiceAmount(amount, inv, basis).filter((a) => !deptId || a.departmentId === deptId).reduce((sum2, a) => sum2.plus(a.amount), zero4());
       const invOutstanding = scoped(inv.balance.patientDue, "patientShare").plus(scoped(inv.balance.panelDue, "panelReceivable"));
       totalOutstanding = totalOutstanding.plus(invOutstanding);
       const catKey = getInvCategoryKey(inv);
@@ -56647,7 +56799,7 @@ var frontdeskBillingReportService = {
       if (inv.createdAt < start) continue;
       invoiceCount++;
       invoiceCountsByStatus[inv.status] = (invoiceCountsByStatus[inv.status] ?? 0) + 1;
-      let invGross = zero3(), invDiscounts = zero3(), invNet = zero3();
+      let invGross = zero4(), invDiscounts = zero4(), invNet = zero4();
       if (deptId && inv.lines.length) {
         for (const line of inv.lines.filter((l) => (l.serviceRate?.department?.id ?? inv.departmentId) === deptId)) {
           invGross = invGross.plus(line.lineGross);
@@ -56690,6 +56842,9 @@ var frontdeskBillingReportService = {
 
 // src/modules/reports/dashboard.controller.ts
 var dashboardController = {
+  async getOverviewSalesSummary(req, res) {
+    res.json({ data: await overviewSalesSummaryService.getReport(req.query) });
+  },
   async getSuperAdminDashboard(req, res) {
     const query = req.query;
     const data = await dashboardService.getSuperAdminDashboard(query);
@@ -56710,7 +56865,7 @@ var getSuperAdminDashboardQuerySchema = external_exports.object({
 });
 
 // src/modules/reports/frontdeskReports.service.ts
-var import_library33 = require("@prisma/client/runtime/library");
+var import_library34 = require("@prisma/client/runtime/library");
 var userSummarySelect3 = { id: true, displayName: true, username: true, role: true };
 var patientNameSelect = {
   panelPatient: { select: { id: true, fullName: true, mrNumber: true } },
@@ -56827,25 +56982,25 @@ var frontdeskReportsService = {
       },
       orderBy: { createdAt: "desc" }
     });
-    let gross = new import_library33.Decimal(0);
-    let discount = new import_library33.Decimal(0);
-    let net = new import_library33.Decimal(0);
-    let paid = new import_library33.Decimal(0);
+    let gross = new import_library34.Decimal(0);
+    let discount = new import_library34.Decimal(0);
+    let net = new import_library34.Decimal(0);
+    let paid = new import_library34.Decimal(0);
     const cutoffRows = rows.map(invoiceAsOf).filter((r) => !query.status || r.status === query.status);
     const mappedRows = cutoffRows.map((r) => {
       let rowGross = r.subtotal;
       let rowDiscount = r.discountTotal;
       let rowNet = r.total;
-      const scoped = (amount, basis) => !deptId ? amount : allocateInvoiceAmount(amount, r, basis).filter((a) => a.departmentId === deptId).reduce((sum2, a) => sum2.plus(a.amount), new import_library33.Decimal(0));
+      const scoped = (amount, basis) => !deptId ? amount : allocateInvoiceAmount(amount, r, basis).filter((a) => a.departmentId === deptId).reduce((sum2, a) => sum2.plus(a.amount), new import_library34.Decimal(0));
       const rowPaid = scoped(r.paidTotal, "patientShare").plus(scoped(r.balance.panelPaid, "panelReceivable"));
       const rowBalance = scoped(r.balance.patientDue, "patientShare").plus(scoped(r.balance.panelDue, "panelReceivable"));
       if (deptId && r.lines && r.lines.length > 0) {
         const matchingLines = r.lines.filter(
           (l) => l.serviceRate?.departmentId === deptId || !l.serviceRate?.departmentId && r.departmentId === deptId
         );
-        rowGross = matchingLines.reduce((s, l) => s.plus(l.lineGross), new import_library33.Decimal(0));
-        rowDiscount = matchingLines.reduce((s, l) => s.plus(l.discountAmount), new import_library33.Decimal(0));
-        rowNet = matchingLines.reduce((s, l) => s.plus(l.lineNet), new import_library33.Decimal(0));
+        rowGross = matchingLines.reduce((s, l) => s.plus(l.lineGross), new import_library34.Decimal(0));
+        rowDiscount = matchingLines.reduce((s, l) => s.plus(l.discountAmount), new import_library34.Decimal(0));
+        rowNet = matchingLines.reduce((s, l) => s.plus(l.lineNet), new import_library34.Decimal(0));
       }
       gross = gross.plus(rowGross);
       discount = discount.plus(rowDiscount);
@@ -56876,7 +57031,7 @@ var frontdeskReportsService = {
     });
     return {
       period: { label, start: start.toISOString(), end: end.toISOString() },
-      summary: { grossBilled: gross, discount, netBilled: net, paid, outstanding: mappedRows.reduce((sum2, r) => sum2.plus(r.balance), new import_library33.Decimal(0)), invoiceCount: mappedRows.length },
+      summary: { grossBilled: gross, discount, netBilled: net, paid, outstanding: mappedRows.reduce((sum2, r) => sum2.plus(r.balance), new import_library34.Decimal(0)), invoiceCount: mappedRows.length },
       rows: mappedRows
     };
   },
@@ -56902,8 +57057,8 @@ var frontdeskReportsService = {
       },
       orderBy: { collectedAt: "desc" }
     });
-    const byMethod = { CASH: new import_library33.Decimal(0), CARD: new import_library33.Decimal(0), BANK: new import_library33.Decimal(0), ONLINE: new import_library33.Decimal(0) };
-    let total = new import_library33.Decimal(0);
+    const byMethod = { CASH: new import_library34.Decimal(0), CARD: new import_library34.Decimal(0), BANK: new import_library34.Decimal(0), ONLINE: new import_library34.Decimal(0) };
+    let total = new import_library34.Decimal(0);
     for (const r of rows) {
       byMethod[r.method] = byMethod[r.method].plus(r.amount);
       total = total.plus(r.amount);
@@ -56947,7 +57102,7 @@ var frontdeskReportsService = {
       orderBy: { createdAt: "asc" }
     });
     const rows = invoices.map(invoiceAsOf).map((r) => {
-      const scoped = (amount, basis) => !deptId ? amount : allocateInvoiceAmount(amount, r, basis).filter((a) => a.departmentId === deptId).reduce((s, a) => s.plus(a.amount), new import_library33.Decimal(0));
+      const scoped = (amount, basis) => !deptId ? amount : allocateInvoiceAmount(amount, r, basis).filter((a) => a.departmentId === deptId).reduce((s, a) => s.plus(a.amount), new import_library34.Decimal(0));
       const ageInDays = Math.max(0, Math.floor((end.getTime() - r.createdAt.getTime()) / (1e3 * 60 * 60 * 24)));
       let aging = "Current (0 d)";
       if (ageInDays >= 1 && ageInDays <= 30) aging = "1-30 Days";
@@ -56973,7 +57128,7 @@ var frontdeskReportsService = {
     }).filter((r) => r.outstanding.gt(0) && (!query.status || r.status === query.status) && (query.minOutstanding == null || r.outstanding.gte(query.minOutstanding)));
     return {
       period: { label, start: start.toISOString(), end: end.toISOString() },
-      summary: { totalOutstanding: rows.reduce((sum2, r) => sum2.plus(r.outstanding), new import_library33.Decimal(0)), invoiceCount: rows.length },
+      summary: { totalOutstanding: rows.reduce((sum2, r) => sum2.plus(r.outstanding), new import_library34.Decimal(0)), invoiceCount: rows.length },
       rows
     };
   },
@@ -57006,8 +57161,8 @@ var frontdeskReportsService = {
       orderBy: { createdAt: "desc" },
       take: 500
     });
-    const totalStandard = rows.reduce((s, r) => s.plus(r.lineGross), new import_library33.Decimal(0));
-    const totalDiscount = rows.reduce((s, r) => s.plus(r.discountAmount), new import_library33.Decimal(0));
+    const totalStandard = rows.reduce((s, r) => s.plus(r.lineGross), new import_library34.Decimal(0));
+    const totalDiscount = rows.reduce((s, r) => s.plus(r.discountAmount), new import_library34.Decimal(0));
     return {
       period: { label, start: start.toISOString(), end: end.toISOString() },
       summary: { grossBeforeDiscount: totalStandard, discountAmount: totalDiscount, netAfterDiscount: totalStandard.minus(totalDiscount) },
@@ -57039,7 +57194,7 @@ var frontdeskReportsService = {
       orderBy: { collectedAt: "desc" }
     });
     const distinctVoids = voids.filter((v) => !refundReceiptIds.has(v.id));
-    const totalRefund = refunds.reduce((s, r) => s.plus(r.amount), new import_library33.Decimal(0));
+    const totalRefund = refunds.reduce((s, r) => s.plus(r.amount), new import_library34.Decimal(0));
     return {
       period: { label, start: start.toISOString(), end: end.toISOString() },
       summary: { refundAmount: totalRefund, refundCount: refunds.length, voidCount: distinctVoids.length },
@@ -57114,7 +57269,7 @@ var frontdeskReportsService = {
       const key = `${dept}::${serviceName}`;
       let bucket = byKey.get(key);
       if (!bucket) {
-        bucket = { department: dept, service: serviceName, qty: new import_library33.Decimal(0), gross: new import_library33.Decimal(0), discount: new import_library33.Decimal(0), net: new import_library33.Decimal(0) };
+        bucket = { department: dept, service: serviceName, qty: new import_library34.Decimal(0), gross: new import_library34.Decimal(0), discount: new import_library34.Decimal(0), net: new import_library34.Decimal(0) };
         byKey.set(key, bucket);
       }
       bucket.qty = bucket.qty.plus(r.quantity);
@@ -57126,9 +57281,9 @@ var frontdeskReportsService = {
     return {
       period: { label, start: start.toISOString(), end: end.toISOString() },
       summary: {
-        gross: list.reduce((s, b) => s.plus(b.gross), new import_library33.Decimal(0)),
-        discount: list.reduce((s, b) => s.plus(b.discount), new import_library33.Decimal(0)),
-        net: list.reduce((s, b) => s.plus(b.net), new import_library33.Decimal(0))
+        gross: list.reduce((s, b) => s.plus(b.gross), new import_library34.Decimal(0)),
+        discount: list.reduce((s, b) => s.plus(b.discount), new import_library34.Decimal(0)),
+        net: list.reduce((s, b) => s.plus(b.net), new import_library34.Decimal(0))
       },
       rows: list
     };
@@ -57159,8 +57314,8 @@ var frontdeskReportsService = {
       orderBy: { requestedAt: "desc" },
       take: 500
     });
-    let requested = new import_library33.Decimal(0);
-    let collected = new import_library33.Decimal(0);
+    let requested = new import_library34.Decimal(0);
+    let collected = new import_library34.Decimal(0);
     for (const r of rows) {
       requested = requested.plus(r.requestedAmount);
       for (const p of r.paymentReceipts) collected = collected.plus(p.amount);
@@ -57175,11 +57330,11 @@ var frontdeskReportsService = {
           patient: patientDisplayName(r.admissionRecord),
           department: r.admissionRecord.department?.name ?? null,
           requestedAmount: r.requestedAmount,
-          remainingDue: import_library33.Decimal.max(r.requestedAmount.minus(r.paymentReceipts.reduce((s, p) => s.plus(p.amount), new import_library33.Decimal(0))), 0),
+          remainingDue: import_library34.Decimal.max(r.requestedAmount.minus(r.paymentReceipts.reduce((s, p) => s.plus(p.amount), new import_library34.Decimal(0))), 0),
           status: r.status
         };
         if (r.paymentReceipts.length === 0) {
-          return receiptFilterActive ? [] : [{ ...base, receiptNo: null, collectedAmount: new import_library33.Decimal(0), method: null, collectedBy: null }];
+          return receiptFilterActive ? [] : [{ ...base, receiptNo: null, collectedAmount: new import_library34.Decimal(0), method: null, collectedBy: null }];
         }
         return r.paymentReceipts.map((p) => ({
           ...base,
@@ -57205,7 +57360,7 @@ var frontdeskReportsService = {
     if (!invoice) return null;
     const entries = [];
     for (const l of invoice.lines) {
-      entries.push({ occurredAt: l.createdAt, reference: invoice.invoiceNumber, type: "CHARGE", description: l.descriptionSnapshot ?? l.serviceRate?.name ?? l.billingSource, debit: l.lineNet, credit: new import_library33.Decimal(0), performedBy: "\u2014" });
+      entries.push({ occurredAt: l.createdAt, reference: invoice.invoiceNumber, type: "CHARGE", description: l.descriptionSnapshot ?? l.serviceRate?.name ?? l.billingSource, debit: l.lineNet, credit: new import_library34.Decimal(0), performedBy: "\u2014" });
     }
     for (const p of invoice.paymentReceipts) {
       entries.push({
@@ -57213,8 +57368,8 @@ var frontdeskReportsService = {
         reference: p.receiptNumber,
         type: p.amount.lt(0) ? "REFUND" : p.isReversed ? "VOID" : "PAYMENT",
         description: `${p.method} payment`,
-        debit: new import_library33.Decimal(0),
-        credit: p.isReversed && p.amount.gte(0) ? new import_library33.Decimal(0) : p.amount,
+        debit: new import_library34.Decimal(0),
+        credit: p.isReversed && p.amount.gte(0) ? new import_library34.Decimal(0) : p.amount,
         performedBy: p.collectedBy.displayName || p.collectedBy.username
       });
     }
@@ -57224,13 +57379,13 @@ var frontdeskReportsService = {
         reference: invoice.invoiceNumber,
         type: "VOID_ADJUSTMENT",
         description: "Service Cancellation / Void Credit Adjustment",
-        debit: new import_library33.Decimal(0),
+        debit: new import_library34.Decimal(0),
         credit: invoice.total,
         performedBy: "System / Void"
       });
     }
     entries.sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
-    let running = new import_library33.Decimal(0);
+    let running = new import_library34.Decimal(0);
     const withBalance = entries.map((e) => {
       running = running.plus(e.debit).minus(e.credit);
       return { ...e, runningBalance: running };
@@ -57270,7 +57425,7 @@ var frontdeskReportsService = {
       const payer = r.corporatePanel?.organizationName || "Self-Pay";
       let bucket = byPayer.get(payer);
       if (!bucket) {
-        bucket = { payer, invoiceCount: 0, gross: new import_library33.Decimal(0), discount: new import_library33.Decimal(0), net: new import_library33.Decimal(0), paid: new import_library33.Decimal(0), outstanding: new import_library33.Decimal(0) };
+        bucket = { payer, invoiceCount: 0, gross: new import_library34.Decimal(0), discount: new import_library34.Decimal(0), net: new import_library34.Decimal(0), paid: new import_library34.Decimal(0), outstanding: new import_library34.Decimal(0) };
         byPayer.set(payer, bucket);
       }
       bucket.invoiceCount += 1;
@@ -57329,7 +57484,7 @@ var frontdeskReportsService = {
       const key = r.collectedBy.displayName || r.collectedBy.username;
       let bucket = byCashier.get(key);
       if (!bucket) {
-        bucket = { cashier: key, receiptCount: 0, totalCollected: new import_library33.Decimal(0) };
+        bucket = { cashier: key, receiptCount: 0, totalCollected: new import_library34.Decimal(0) };
         byCashier.set(key, bucket);
       }
       bucket.receiptCount += 1;
@@ -57337,7 +57492,7 @@ var frontdeskReportsService = {
     }
     return {
       period: { label, start: start.toISOString(), end: end.toISOString() },
-      rows: Array.from(byCashier.values()).map((b) => ({ ...b, averageTransaction: b.receiptCount === 0 ? new import_library33.Decimal(0) : b.totalCollected.div(b.receiptCount) })).sort((a, b) => b.totalCollected.comparedTo(a.totalCollected))
+      rows: Array.from(byCashier.values()).map((b) => ({ ...b, averageTransaction: b.receiptCount === 0 ? new import_library34.Decimal(0) : b.totalCollected.div(b.receiptCount) })).sort((a, b) => b.totalCollected.comparedTo(a.totalCollected))
     };
   },
   /**
@@ -57385,7 +57540,7 @@ var frontdeskReportsService = {
           invoiceNumber: l.hospitalInvoice.invoiceNumber,
           invoiceId: invId,
           patient: l.hospitalInvoice.corporatePanel?.organizationName || patientDisplayName(l.hospitalInvoice),
-          amount: new import_library33.Decimal(l.discountAmount),
+          amount: new import_library34.Decimal(l.discountAmount),
           reasons: new Set(l.discountReason ? [l.discountReason] : []),
           performedBy: l.hospitalInvoice.createdByUser?.displayName || l.hospitalInvoice.createdByUser?.username || "\u2014",
           occurredAt: l.createdAt
@@ -57426,7 +57581,7 @@ var frontdeskReportsService = {
         occurredAt: r.occurredAt
       }))
     ].sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
-    const sumOf2 = (t) => rows.filter((r) => r.type === t).reduce((s, r) => s.plus(r.amount), new import_library33.Decimal(0));
+    const sumOf2 = (t) => rows.filter((r) => r.type === t).reduce((s, r) => s.plus(r.amount), new import_library34.Decimal(0));
     return {
       period: { label, start: start.toISOString(), end: end.toISOString() },
       summary: { discountAmount: sumOf2("DISCOUNT"), refundAmount: sumOf2("REFUND"), voidAmount: sumOf2("VOID"), count: rows.length },
@@ -57571,9 +57726,14 @@ var billingSummaryQuerySchema = dateRangeSchema3.extend({
   cashierId: external_exports.string().uuid().optional(),
   departmentId: external_exports.string().uuid().optional()
 });
+var overviewSalesSummaryQuerySchema = dateRangeSchema3.extend({
+  encounterType: external_exports.enum(["OPD", "OBSERVATION", "EMERGENCY"]),
+  status: external_exports.enum(["UNPAID", "PARTIALLY_PAID", "PAID", "VOID"]).optional(),
+  payerType: external_exports.enum(["SELF_PAY", "PANEL"]).optional()
+});
 
 // src/modules/reports/admissionReports.service.ts
-var import_library34 = require("@prisma/client/runtime/library");
+var import_library35 = require("@prisma/client/runtime/library");
 var patientNameSelect2 = {
   panelPatient: { select: { id: true, fullName: true, mrNumber: true } },
   selfPayEncounter: { select: { id: true, fullName: true, phone: true } }
@@ -57611,7 +57771,7 @@ var admissionReportsService = {
       })
     ]);
     const occupied = beds.filter((b) => b.status === "OCCUPIED").length;
-    const outstanding = outstandingInvoices.map(invoiceAsOf).reduce((s, i) => s.plus(i.balance.due), new import_library34.Decimal(0));
+    const outstanding = outstandingInvoices.map(invoiceAsOf).reduce((s, i) => s.plus(i.balance.due), new import_library35.Decimal(0));
     const dischargedWithStay = await prisma.admissionRecord.findMany({
       where: { dischargedAt: { not: null }, admittedAt: { not: null }, ...deptFilter },
       select: { admittedAt: true, dischargedAt: true },
@@ -57719,7 +57879,7 @@ var admissionReportsService = {
       asOf: asOf.toISOString(),
       activeCensus: rows.length,
       rows: rows.map((r) => {
-        const hospitalDue = r.hospitalInvoices.reduce((s, i) => s.plus(invoiceBalance(i).patientDue), new import_library34.Decimal(0));
+        const hospitalDue = r.hospitalInvoices.reduce((s, i) => s.plus(invoiceBalance(i).patientDue), new import_library35.Decimal(0));
         return {
           admissionNumber: r.admissionNumber,
           patient: patientDisplayName2(r),
@@ -57849,7 +58009,7 @@ var admissionReportsService = {
       }
     });
     if (!admission) return null;
-    let running = new import_library34.Decimal(0);
+    let running = new import_library35.Decimal(0);
     const rows = [];
     for (const inv of admission.hospitalInvoices) {
       for (const l of inv.lines) {
@@ -57858,10 +58018,10 @@ var admissionReportsService = {
       }
     }
     const balances = admission.hospitalInvoices.map((inv) => invoiceBalance(inv));
-    const hospitalPaid = balances.reduce((s, b) => s.plus(b.collected), new import_library34.Decimal(0));
-    const hospitalOutstanding = balances.reduce((s, b) => s.plus(b.patientDue), new import_library34.Decimal(0));
-    const hospitalSubtotal = admission.hospitalInvoices.reduce((s, inv) => s.plus(inv.subtotal), new import_library34.Decimal(0));
-    const hospitalDiscount = admission.hospitalInvoices.reduce((s, inv) => s.plus(inv.discountTotal), new import_library34.Decimal(0));
+    const hospitalPaid = balances.reduce((s, b) => s.plus(b.collected), new import_library35.Decimal(0));
+    const hospitalOutstanding = balances.reduce((s, b) => s.plus(b.patientDue), new import_library35.Decimal(0));
+    const hospitalSubtotal = admission.hospitalInvoices.reduce((s, inv) => s.plus(inv.subtotal), new import_library35.Decimal(0));
+    const hospitalDiscount = admission.hospitalInvoices.reduce((s, inv) => s.plus(inv.discountTotal), new import_library35.Decimal(0));
     return {
       admissionNumber: admission.admissionNumber,
       patient: patientDisplayName2(admission),
@@ -57886,7 +58046,7 @@ var admissionReportsService = {
       const key = `${dept}::${l.descriptionSnapshot ?? l.serviceRate?.name ?? l.billingSource}`;
       let bucket = byKey.get(key);
       if (!bucket) {
-        bucket = { department: dept, service: l.descriptionSnapshot ?? l.serviceRate?.name ?? l.billingSource, qty: new import_library34.Decimal(0), gross: new import_library34.Decimal(0), discount: new import_library34.Decimal(0), net: new import_library34.Decimal(0), admissions: /* @__PURE__ */ new Set() };
+        bucket = { department: dept, service: l.descriptionSnapshot ?? l.serviceRate?.name ?? l.billingSource, qty: new import_library35.Decimal(0), gross: new import_library35.Decimal(0), discount: new import_library35.Decimal(0), net: new import_library35.Decimal(0), admissions: /* @__PURE__ */ new Set() };
         byKey.set(key, bucket);
       }
       bucket.qty = bucket.qty.plus(l.quantity);
@@ -57920,11 +58080,11 @@ var admissionReportsService = {
     const totalOutstanding = rows.reduce((s, r) => {
       const diff = r.balance.due;
       return diff.greaterThan(0) ? s.plus(diff) : s;
-    }, new import_library34.Decimal(0));
+    }, new import_library35.Decimal(0));
     const activeOutstanding = rows.filter((r) => r.admissionRecord?.status !== "DISCHARGED").reduce((s, r) => {
       const diff = r.balance.due;
       return diff.greaterThan(0) ? s.plus(diff) : s;
-    }, new import_library34.Decimal(0));
+    }, new import_library35.Decimal(0));
     return {
       period: { label, start: start.toISOString(), end: end.toISOString() },
       summary: { totalHospitalOutstanding: totalOutstanding, activeOutstanding, dischargedOutstanding: totalOutstanding.minus(activeOutstanding) },
@@ -57935,7 +58095,7 @@ var admissionReportsService = {
           patient: patientDisplayName2(r),
           hospitalNet: r.total,
           hospitalPaid: r.balance.collected,
-          hospitalOutstanding: diff.greaterThan(0) ? diff : new import_library34.Decimal(0),
+          hospitalOutstanding: diff.greaterThan(0) ? diff : new import_library35.Decimal(0),
           admissionStatus: r.admissionRecord.status,
           invoiceStatus: r.status
         };
@@ -57979,7 +58139,7 @@ var admissionReportsService = {
       const clinical = r.dischargeClearances.find((c) => c.clearanceType === "CLINICAL")?.status ?? (r.dischargeSummary ? "CLEARED" : "PENDING");
       const hospital = r.dischargeClearances.find((c) => c.clearanceType === "HOSPITAL_BILLING")?.status ?? "PENDING";
       const pharmacy = r.dischargeClearances.find((c) => c.clearanceType === "PHARMACY")?.status ?? "PENDING";
-      const hospitalDue = r.hospitalInvoices.reduce((s, i) => s.plus(invoiceBalance(i).patientDue), new import_library34.Decimal(0));
+      const hospitalDue = r.hospitalInvoices.reduce((s, i) => s.plus(invoiceBalance(i).patientDue), new import_library35.Decimal(0));
       return {
         admissionNumber: r.admissionNumber,
         patient: patientDisplayName2(r),
@@ -58014,7 +58174,7 @@ var admissionReportsService = {
 };
 
 // src/modules/reports/admissionSimpleReports.service.ts
-var import_library35 = require("@prisma/client/runtime/library");
+var import_library36 = require("@prisma/client/runtime/library");
 var patientNameSelect3 = {
   panelPatient: { select: { id: true, fullName: true, mrNumber: true } },
   selfPayEncounter: { select: { id: true, fullName: true, phone: true } }
@@ -58090,7 +58250,7 @@ var admissionSimpleReportsService = {
     const bucketFor = (dept) => {
       let b = byDept.get(dept);
       if (!b) {
-        b = { department: dept, admissions: 0, discharges: 0, active: 0, pendingDischarge: 0, occupiedBeds: 0, availableBeds: 0, hospitalOutstanding: new import_library35.Decimal(0) };
+        b = { department: dept, admissions: 0, discharges: 0, active: 0, pendingDischarge: 0, occupiedBeds: 0, availableBeds: 0, hospitalOutstanding: new import_library36.Decimal(0) };
         byDept.set(dept, b);
       }
       return b;
@@ -58106,7 +58266,7 @@ var admissionSimpleReportsService = {
       if (a.dischargedAt && a.dischargedAt >= start && a.dischargedAt <= end) b.discharges += 1;
       if (a.status === "ACTIVE") b.active += 1;
       if (a.status === "DISCHARGE_PENDING") b.pendingDischarge += 1;
-      const due = a.hospitalInvoices.reduce((s, i) => s.plus(invoiceBalance(i).patientDue), new import_library35.Decimal(0));
+      const due = a.hospitalInvoices.reduce((s, i) => s.plus(invoiceBalance(i).patientDue), new import_library36.Decimal(0));
       if (due.greaterThan(0)) b.hospitalOutstanding = b.hospitalOutstanding.plus(due);
     }
     const rows = Array.from(byDept.values()).sort((x, y) => x.department.localeCompare(y.department));
@@ -58122,7 +58282,7 @@ var admissionSimpleReportsService = {
         occupiedBeds: occupied,
         availableBeds: beds.filter((b) => b.status === "AVAILABLE").length,
         totalBeds: beds.length,
-        hospitalOutstanding: rows.reduce((s, r) => s.plus(r.hospitalOutstanding), new import_library35.Decimal(0))
+        hospitalOutstanding: rows.reduce((s, r) => s.plus(r.hospitalOutstanding), new import_library36.Decimal(0))
       },
       rows
     };
@@ -58187,7 +58347,7 @@ var admissionSimpleReportsService = {
         department: a?.department.name ?? null,
         doctor: a?.doctor?.fullName ?? null,
         admittedAt: a?.admittedAt ?? null,
-        hospitalDue: a ? a.hospitalInvoices.reduce((s, i) => s.plus(invoiceBalance(i).patientDue), new import_library35.Decimal(0)) : new import_library35.Decimal(0)
+        hospitalDue: a ? a.hospitalInvoices.reduce((s, i) => s.plus(invoiceBalance(i).patientDue), new import_library36.Decimal(0)) : new import_library36.Decimal(0)
       };
     }).filter((r) => !query.bedStatus || r.bedStatus === query.bedStatus).sort((x, y) => x.ward.localeCompare(y.ward) || (x.room ?? "").localeCompare(y.room ?? "") || x.bed.localeCompare(y.bed, void 0, { numeric: true }));
     return {
@@ -58312,9 +58472,9 @@ var admissionSimpleReportsService = {
     }
     const rows = admissions.map((a) => {
       const balances = a.hospitalInvoices.map((i) => invoiceBalance(i));
-      const charges = a.hospitalInvoices.reduce((s, i) => s.plus(i.total), new import_library35.Decimal(0));
-      const paid = balances.reduce((s, b) => s.plus(b.collected), new import_library35.Decimal(0));
-      const outstanding = balances.reduce((s, b) => s.plus(b.patientDue), new import_library35.Decimal(0));
+      const charges = a.hospitalInvoices.reduce((s, i) => s.plus(i.total), new import_library36.Decimal(0));
+      const paid = balances.reduce((s, b) => s.plus(b.collected), new import_library36.Decimal(0));
+      const outstanding = balances.reduce((s, b) => s.plus(b.patientDue), new import_library36.Decimal(0));
       const paymentStatus = charges.isZero() ? "NO_CHARGES" : outstanding.lessThanOrEqualTo(0) ? "PAID" : paid.isZero() ? "UNPAID" : "PARTIALLY_PAID";
       const direct = a.paymentReceipts[0];
       const viaInvoice = latestInvoiceReceipt.get(a.id);
@@ -58564,7 +58724,7 @@ var pharmacyRequestFulfillmentQuerySchema = dateRangeSchema4.extend({
 });
 
 // src/modules/reports/admissionPharmacyReports.service.ts
-var import_library36 = require("@prisma/client/runtime/library");
+var import_library37 = require("@prisma/client/runtime/library");
 var patientNameSelect4 = {
   panelPatient: { select: { id: true, fullName: true, mrNumber: true } },
   selfPayEncounter: { select: { id: true, fullName: true, phone: true } }
@@ -58593,8 +58753,8 @@ var admissionPharmacyReportsService = {
       orderBy: { requestedAt: "desc" },
       take: 500
     });
-    let requestedQty = new import_library36.Decimal(0);
-    let dispensedQty = new import_library36.Decimal(0);
+    let requestedQty = new import_library37.Decimal(0);
+    let dispensedQty = new import_library37.Decimal(0);
     const statusCounts = {};
     for (const r of rows) {
       statusCounts[r.status] = (statusCounts[r.status] ?? 0) + 1;
@@ -58647,8 +58807,8 @@ var admissionPharmacyReportsService = {
       orderBy: { id: "desc" },
       take: 1e3
     });
-    const totalRequested = lines.reduce((s, l) => s.plus(l.requestedQuantity), new import_library36.Decimal(0));
-    const totalDispensed = lines.reduce((s, l) => s.plus(l.dispensedQuantity), new import_library36.Decimal(0));
+    const totalRequested = lines.reduce((s, l) => s.plus(l.requestedQuantity), new import_library37.Decimal(0));
+    const totalDispensed = lines.reduce((s, l) => s.plus(l.dispensedQuantity), new import_library37.Decimal(0));
     return {
       period: { label, start: start.toISOString(), end: end.toISOString() },
       summary: {
@@ -58693,7 +58853,7 @@ var admissionPharmacyReportsService = {
         pending: rows.filter((r) => r.status === "PENDING").length,
         approved: rows.filter((r) => r.status === "AUTHORIZED").length,
         rejected: rows.filter((r) => r.status === "REJECTED").length,
-        highValueRequestedAmount: rows.reduce((s, r) => s.plus(r.lineTotal), new import_library36.Decimal(0))
+        highValueRequestedAmount: rows.reduce((s, r) => s.plus(r.lineTotal), new import_library37.Decimal(0))
       },
       rows: rows.map((r) => ({
         requestRef: r.pharmacyClearance.medicineRequestNumber,
@@ -58791,9 +58951,9 @@ function operatingPerformance(revenue, directCosts, operatingExpenses) {
 }
 
 // src/modules/reports/staffFinanceSummary.ts
-var import_library37 = require("@prisma/client/runtime/library");
+var import_library38 = require("@prisma/client/runtime/library");
 var approvedStatuses = ["APPROVED", "PARTIALLY_PAID", "PAID"];
-var zero2 = () => new import_library37.Decimal(0);
+var zero3 = () => new import_library38.Decimal(0);
 async function staffFinanceSummary(start, end, departmentId, portalUserId, method) {
   const salaryDepartment = departmentId ? { OR: [
     { payrollRun: { departmentId } },
@@ -58820,10 +58980,10 @@ async function staffFinanceSummary(start, end, departmentId, portalUserId, metho
     prisma.commissionPayout.findMany({ where: { paidAt: { gte: start, lte: end }, ...method ? { method } : {}, ...portalUserId ? { OR: [{ reversalOfId: null, paidById: portalUserId }, { reversalOf: { paidById: portalUserId } }] } : {}, doctorCommissionAccrual: commissionDepartment }, select: { amount: true } })
   ]);
   const sources = [];
-  let salaryGenerated = zero2(), salaryOutstanding = zero2(), commissionGenerated = zero2(), commissionOutstanding = zero2();
+  let salaryGenerated = zero3(), salaryOutstanding = zero3(), commissionGenerated = zero3(), commissionOutstanding = zero3();
   for (const row of salary) {
     const balance = salaryBalance(row);
-    const before = (row.approvedAt ?? row.createdAt) < start ? salaryBalance({ ...row, correctionEntries: row.correctionEntries.filter((a) => a.createdAt < start) }).payable : zero2();
+    const before = (row.approvedAt ?? row.createdAt) < start ? salaryBalance({ ...row, correctionEntries: row.correctionEntries.filter((a) => a.createdAt < start) }).payable : zero3();
     const recognized = balance.payable.minus(before);
     salaryGenerated = salaryGenerated.plus(recognized);
     if (!recognized.isZero()) sources.push({ id: row.id, date: ((row.approvedAt ?? row.createdAt) >= start ? row.approvedAt ?? row.createdAt : row.correctionEntries.filter((a) => a.createdAt >= start).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]?.createdAt ?? start).toISOString(), reference: row.id, category: "payroll", amount: Number(recognized), actor: row.approvedById ?? "Unassigned", status: row.status, details: { staffId: row.staffId, approvedAt: row.approvedAt, generatedAmount: row.generatedAmount, adjustments: row.correctionEntries, payments: row.payments } });
@@ -58831,7 +58991,7 @@ async function staffFinanceSummary(start, end, departmentId, portalUserId, metho
   }
   for (const row of commission) {
     const balance = commissionBalance(row);
-    const before = (row.collectionEvent?.occurredAt ?? row.approvedAt ?? row.createdAt) < start ? commissionBalance({ ...row, reversals: row.reversals.filter((r) => r.reversedAt < start), adjustments: row.adjustments.filter((a) => a.createdAt < start) }).payable : zero2();
+    const before = (row.collectionEvent?.occurredAt ?? row.approvedAt ?? row.createdAt) < start ? commissionBalance({ ...row, reversals: row.reversals.filter((r) => r.reversedAt < start), adjustments: row.adjustments.filter((a) => a.createdAt < start) }).payable : zero3();
     const recognized = balance.payable.minus(before);
     commissionGenerated = commissionGenerated.plus(recognized);
     if (!recognized.isZero()) sources.push({ id: row.id, date: ((row.collectionEvent?.occurredAt ?? row.approvedAt ?? row.createdAt) >= start ? row.collectionEvent?.occurredAt ?? row.approvedAt ?? row.createdAt : [...row.reversals.map((r) => r.reversedAt), ...row.adjustments.map((a) => a.createdAt)].filter((d) => d >= start).sort((a, b) => b.getTime() - a.getTime())[0] ?? start).toISOString(), reference: row.id, category: "commission", amount: Number(recognized), actor: row.approvedById ?? "Unassigned", status: row.status, details: { doctorId: row.staffId, collectionEvent: row.collectionEvent, commissionAmount: row.commissionAmount, ruleSnapshot: row.ruleSnapshot, reversals: row.reversals, adjustments: row.adjustments, payouts: row.payouts } });
@@ -58840,10 +59000,10 @@ async function staffFinanceSummary(start, end, departmentId, portalUserId, metho
   return {
     sources,
     salaryGenerated,
-    salaryPaid: salaryPayments.reduce((s, p) => s.plus(p.amount), zero2()),
+    salaryPaid: salaryPayments.reduce((s, p) => s.plus(p.amount), zero3()),
     salaryOutstanding,
     commissionGenerated,
-    commissionPaid: commissionPayments.reduce((s, p) => s.plus(p.amount), zero2()),
+    commissionPaid: commissionPayments.reduce((s, p) => s.plus(p.amount), zero3()),
     commissionOutstanding
   };
 }
@@ -59180,7 +59340,7 @@ async function buildOperatingStatement(query, range, readLedger) {
 }
 
 // src/modules/reports/m01InvoiceProjection.ts
-var import_library38 = require("@prisma/client/runtime/library");
+var import_library39 = require("@prisma/client/runtime/library");
 var name = (u) => u?.displayName || u?.username || "Unassigned";
 var portalFor = (role) => ({ FRONT_DESK_BILLING: "Billing", ADMIN: "Admin", SUPER_ADMIN: "Super Admin", INVENTORY_MANAGEMENT: "Inventory" })[role || ""] || "Unassigned";
 var normalizeMethod = (method) => method.toUpperCase().replace(/BANK[_ ]TRANSFER/, "BANK");
@@ -59193,10 +59353,10 @@ function projectM01Invoice(source, start, end, filters = {}) {
     panelRemittanceAllocations: source.panelRemittanceAllocations.filter((a) => a.panelRemittance.receivedAt <= end)
   };
   if (source.lines.length) {
-    inv.subtotal = inv.lines.reduce((s, l) => s.plus(l.lineGross), new import_library38.Decimal(0));
-    inv.discountTotal = inv.lines.reduce((s, l) => s.plus(l.discountAmount), new import_library38.Decimal(0));
-    inv.total = inv.lines.reduce((s, l) => s.plus(l.lineNet), new import_library38.Decimal(0));
-    inv.panelReceivable = inv.lines.reduce((s, l) => s.plus(l.panelReceivable), new import_library38.Decimal(0));
+    inv.subtotal = inv.lines.reduce((s, l) => s.plus(l.lineGross), new import_library39.Decimal(0));
+    inv.discountTotal = inv.lines.reduce((s, l) => s.plus(l.discountAmount), new import_library39.Decimal(0));
+    inv.total = inv.lines.reduce((s, l) => s.plus(l.lineNet), new import_library39.Decimal(0));
+    inv.panelReceivable = inv.lines.reduce((s, l) => s.plus(l.panelReceivable), new import_library39.Decimal(0));
   }
   const scoped = (amount, basis) => allocateInvoiceAmount(amount, inv, basis).filter((d) => !filters.departmentId || d.departmentId === filters.departmentId).reduce((s, d) => s + Number(d.amount), 0);
   const asOf = invoiceAsOf(inv);
@@ -59293,10 +59453,10 @@ function projectM01Invoice(source, start, end, filters = {}) {
 }
 
 // src/modules/reports/managementReports.service.ts
-var import_library39 = require("@prisma/client/runtime/library");
+var import_library40 = require("@prisma/client/runtime/library");
 
 // src/modules/expenses/expenses.service.ts
-var import_client51 = require("@prisma/client");
+var import_client52 = require("@prisma/client");
 var userSelect = { select: { id: true, displayName: true, username: true } };
 var expenseInclude = {
   department: { select: { id: true, name: true } },
@@ -59309,7 +59469,7 @@ function toData(body) {
   return {
     expenseDate: toDateOnly(body.expenseDate),
     category: body.category,
-    amount: new import_client51.Prisma.Decimal(body.amount),
+    amount: new import_client52.Prisma.Decimal(body.amount),
     paymentMethod: body.paymentMethod,
     paidTo: body.paidTo,
     reference: body.reference ?? null,
@@ -59408,12 +59568,12 @@ var expensesService = {
       },
       _sum: { amount: true }
     });
-    return agg?._sum?.amount ?? new import_client51.Prisma.Decimal(0);
+    return agg?._sum?.amount ?? new import_client52.Prisma.Decimal(0);
   }
 };
 
 // src/modules/reports/managementReports.service.ts
-var ZERO = () => new import_library39.Decimal(0);
+var ZERO = () => new import_library40.Decimal(0);
 var sumOf = (rows, pick) => rows.reduce((s, r) => s.plus(pick(r)), ZERO());
 var patientSelect = {
   panelPatient: { select: { fullName: true } },
@@ -59958,7 +60118,7 @@ var managementReportsService = {
       r.variance = r.variance.plus(s.variance);
     }
     const result = Array.from(rows.values()).filter((r) => !query.settlementStatus || r.settlementStatus === query.settlementStatus).map(({ physicalOut, ...r }) => {
-      const acceptedOut = import_library39.Decimal.max(r.settlementOut, r.accepted);
+      const acceptedOut = import_library40.Decimal.max(r.settlementOut, r.accepted);
       const netCashCollections = r.cashCollections.minus(r.refunds);
       const expectedCash = r.opening.plus(r.pettyCash).plus(netCashCollections).plus(r.settlementIn).minus(r.expenses).minus(r.pharmacySettlementOut);
       const remaining = expectedCash.minus(acceptedOut);
@@ -61548,7 +61708,7 @@ var operatingProfitQuerySchema = external_exports.object({
 }).refine((q) => q.preset !== "custom" || !!q.fromDate && !!q.toDate && q.fromDate <= q.toDate, { message: "A valid From/To range is required" });
 
 // src/modules/reports/inventoryReports.service.ts
-var import_library40 = require("@prisma/client/runtime/library");
+var import_library41 = require("@prisma/client/runtime/library");
 var userSummarySelect5 = { id: true, displayName: true, username: true };
 function resolveRangeOrAll(query) {
   if (query.preset === "all") return null;
@@ -61579,18 +61739,18 @@ var inventoryReportsService = {
       prisma.supplierLedger.findMany({ select: { entryType: true, amount: true } }).catch(() => []),
       getPositiveBatchBalances(nearExpiryThreshold)
     ]);
-    let totalStockValue = new import_library40.Decimal(0);
+    let totalStockValue = new import_library41.Decimal(0);
     let lowStockCount = 0;
     let outOfStockCount = 0;
     for (const item of items) {
-      const currentStock = item.stockLedgerEntries.reduce((sum2, e) => sum2.plus(e.quantityDelta), new import_library40.Decimal(0));
-      const defaultRate = item.purchaseOrderLines.length > 0 && item.purchaseOrderLines[0] ? new import_library40.Decimal(item.purchaseOrderLines[0].rate) : new import_library40.Decimal(0);
+      const currentStock = item.stockLedgerEntries.reduce((sum2, e) => sum2.plus(e.quantityDelta), new import_library41.Decimal(0));
+      const defaultRate = item.purchaseOrderLines.length > 0 && item.purchaseOrderLines[0] ? new import_library41.Decimal(item.purchaseOrderLines[0].rate) : new import_library41.Decimal(0);
       const batchMap = /* @__PURE__ */ new Map();
       for (const entry of item.stockLedgerEntries) {
         const bNo = entry.batchNo?.trim() || null;
         const key = bNo ?? "__UNBATCHED__";
         const existing = batchMap.get(key);
-        const delta = new import_library40.Decimal(entry.quantityDelta);
+        const delta = new import_library41.Decimal(entry.quantityDelta);
         if (!existing) {
           batchMap.set(key, { batchNo: bNo, available: delta });
         } else {
@@ -61605,7 +61765,7 @@ var inventoryReportsService = {
               (pol) => pol.batchNo?.trim().toLowerCase() === b.batchNo.trim().toLowerCase()
             );
             if (matched) {
-              batchRate = new import_library40.Decimal(matched.rate);
+              batchRate = new import_library41.Decimal(matched.rate);
             }
           }
           totalStockValue = totalStockValue.plus(b.available.mul(batchRate));
@@ -61625,7 +61785,7 @@ var inventoryReportsService = {
         if (e.entryType === "ADJUSTMENT") return acc.plus(e.amount);
         return acc.minus(e.amount);
       },
-      new import_library40.Decimal(0)
+      new import_library41.Decimal(0)
     );
     return {
       period: range ? { label: range.label, start: range.start.toISOString(), end: range.end.toISOString() } : ALL_TIME_PERIOD,
@@ -61636,7 +61796,7 @@ var inventoryReportsService = {
       outOfStockCount,
       nearExpiryCount: nearExpiryBatches.length,
       purchasesInRangeCount: purchasesInRange.length,
-      purchasesInRangeAmount: purchasesInRange.reduce((s, p) => s.plus(p.totalAmount), new import_library40.Decimal(0)),
+      purchasesInRangeAmount: purchasesInRange.reduce((s, p) => s.plus(p.totalAmount), new import_library41.Decimal(0)),
       stockInCountInRange: stockInCount,
       issuesInRangeCount: issuesInRange,
       returnsInRangeCount: returnsInRange,
@@ -61704,7 +61864,7 @@ var inventoryReportsService = {
     const ledgerByPo = /* @__PURE__ */ new Map();
     for (const e of poLedgerEntries) {
       if (!e.referenceId) continue;
-      const cur = ledgerByPo.get(e.referenceId) ?? { returns: new import_library40.Decimal(0), payments: new import_library40.Decimal(0) };
+      const cur = ledgerByPo.get(e.referenceId) ?? { returns: new import_library41.Decimal(0), payments: new import_library41.Decimal(0) };
       if (e.entryType === "RETURN" || e.entryType === "CREDIT_NOTE") {
         cur.returns = cur.returns.plus(e.amount);
       } else if (e.entryType === "PAYMENT") {
@@ -61712,23 +61872,23 @@ var inventoryReportsService = {
       }
       ledgerByPo.set(e.referenceId, cur);
     }
-    let totalAmount = new import_library40.Decimal(0);
-    let totalPaid = new import_library40.Decimal(0);
-    let totalDue = new import_library40.Decimal(0);
-    let totalReturned = new import_library40.Decimal(0);
+    let totalAmount = new import_library41.Decimal(0);
+    let totalPaid = new import_library41.Decimal(0);
+    let totalDue = new import_library41.Decimal(0);
+    let totalReturned = new import_library41.Decimal(0);
     const enrichedRows = rows.map((r) => {
-      const linked = ledgerByPo.get(r.id) ?? { returns: new import_library40.Decimal(0), payments: new import_library40.Decimal(0) };
+      const linked = ledgerByPo.get(r.id) ?? { returns: new import_library41.Decimal(0), payments: new import_library41.Decimal(0) };
       totalAmount = totalAmount.plus(r.totalAmount);
       const returnedAmount = linked.returns;
-      const netPayable = import_library40.Decimal.max(new import_library40.Decimal(0), r.totalAmount.minus(returnedAmount));
-      let paidAmount = new import_library40.Decimal(0);
-      let dueAmount = new import_library40.Decimal(0);
+      const netPayable = import_library41.Decimal.max(new import_library41.Decimal(0), r.totalAmount.minus(returnedAmount));
+      let paidAmount = new import_library41.Decimal(0);
+      let dueAmount = new import_library41.Decimal(0);
       if (r.paymentMethod !== "CREDIT") {
         paidAmount = netPayable;
-        dueAmount = new import_library40.Decimal(0);
+        dueAmount = new import_library41.Decimal(0);
       } else {
-        paidAmount = import_library40.Decimal.min(netPayable, linked.payments);
-        dueAmount = import_library40.Decimal.max(new import_library40.Decimal(0), netPayable.minus(paidAmount));
+        paidAmount = import_library41.Decimal.min(netPayable, linked.payments);
+        dueAmount = import_library41.Decimal.max(new import_library41.Decimal(0), netPayable.minus(paidAmount));
       }
       totalPaid = totalPaid.plus(paidAmount);
       totalDue = totalDue.plus(dueAmount);
@@ -61799,7 +61959,7 @@ var inventoryReportsService = {
     const range = resolveRangeOrAll(query);
     const supplierFilter = query.supplierId ? { supplierId: query.supplierId } : {};
     const typeFilter = query.transactionType ? { entryType: query.transactionType } : {};
-    let openingBalance = new import_library40.Decimal(0);
+    let openingBalance = new import_library41.Decimal(0);
     if (range) {
       const priorEntries = await prisma.supplierLedger.findMany({
         where: {
@@ -61809,11 +61969,11 @@ var inventoryReportsService = {
         select: { entryType: true, amount: true }
       });
       openingBalance = priorEntries.reduce((acc, e) => {
-        const amt = new import_library40.Decimal(e.amount);
+        const amt = new import_library41.Decimal(e.amount);
         if (e.entryType === "PURCHASE_CREDIT") return acc.plus(amt);
         if (e.entryType === "ADJUSTMENT") return acc.plus(amt);
         return acc.minus(amt);
-      }, new import_library40.Decimal(0));
+      }, new import_library41.Decimal(0));
     }
     const where = {
       ...range ? { createdAt: { gte: range.start, lte: range.end } } : {},
@@ -61829,14 +61989,14 @@ var inventoryReportsService = {
       orderBy: { createdAt: "asc" },
       take: 1e3
     });
-    let running = new import_library40.Decimal(openingBalance);
-    let totalPurchases = new import_library40.Decimal(0);
-    let totalPayments = new import_library40.Decimal(0);
-    let totalReturns = new import_library40.Decimal(0);
+    let running = new import_library41.Decimal(openingBalance);
+    let totalPurchases = new import_library41.Decimal(0);
+    let totalPayments = new import_library41.Decimal(0);
+    let totalReturns = new import_library41.Decimal(0);
     const rowsWithBalance = inRangeEntries.map((e) => {
-      const amt = new import_library40.Decimal(e.amount);
-      let debit = new import_library40.Decimal(0);
-      let credit = new import_library40.Decimal(0);
+      const amt = new import_library41.Decimal(e.amount);
+      let debit = new import_library41.Decimal(0);
+      let credit = new import_library41.Decimal(0);
       if (e.entryType === "PURCHASE_CREDIT") {
         credit = amt;
         totalPurchases = totalPurchases.plus(amt);
@@ -61900,7 +62060,7 @@ var inventoryReportsService = {
     return {
       period: range ? { label: range.label, start: range.start.toISOString(), end: range.end.toISOString() } : ALL_TIME_PERIOD,
       totalExpenses: rows.length,
-      totalAmount: rows.reduce((s, r) => s.plus(r.amount), new import_library40.Decimal(0)),
+      totalAmount: rows.reduce((s, r) => s.plus(r.amount), new import_library41.Decimal(0)),
       rows
     };
   },
@@ -61924,7 +62084,7 @@ var inventoryReportsService = {
       batchesByItem.set(b.stockItemId, list);
     }
     const rows = items.map((item) => {
-      const currentStock = item.stockLedgerEntries.reduce((sum2, e) => sum2.plus(e.quantityDelta), new import_library40.Decimal(0));
+      const currentStock = item.stockLedgerEntries.reduce((sum2, e) => sum2.plus(e.quantityDelta), new import_library41.Decimal(0));
       const status = currentStock.lessThanOrEqualTo(0) ? "OUT" : currentStock.lessThanOrEqualTo(item.reorderLevel) ? "LOW" : "NORMAL";
       return {
         id: item.id,
@@ -62072,6 +62232,12 @@ router21.get(
   view16,
   validate({ query: billingSummaryQuerySchema }),
   asyncHandler(dashboardController.getFrontDeskBillingReport)
+);
+router21.get(
+  "/overview-sales-summary",
+  view16,
+  validate({ query: overviewSalesSummaryQuerySchema }),
+  asyncHandler(dashboardController.getOverviewSalesSummary)
 );
 router21.get("/frontdesk/encounters", view16, validate({ query: encounterRegisterQuerySchema }), asyncHandler(frontdeskReportsController.encounterRegister));
 router21.get("/frontdesk/invoices", view16, validate({ query: invoiceRegisterQuerySchema }), asyncHandler(frontdeskReportsController.invoiceRegister));

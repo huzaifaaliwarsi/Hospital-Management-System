@@ -34,6 +34,13 @@ router.get(
   asyncHandler(dashboardController.getFrontDeskBillingReport),
 );
 
+router.get(
+  '/overview-sales-summary',
+  view,
+  validate({ query: fds.overviewSalesSummaryQuerySchema }),
+  asyncHandler(dashboardController.getOverviewSalesSummary),
+);
+
 // ── Front Desk / Billing Reports (Reporting Guide v7.5 §3–4) ──────────────
 router.get('/frontdesk/encounters', view, validate({ query: fds.encounterRegisterQuerySchema }), asyncHandler(fd.encounterRegister));
 router.get('/frontdesk/invoices', view, validate({ query: fds.invoiceRegisterQuerySchema }), asyncHandler(fd.invoiceRegister));

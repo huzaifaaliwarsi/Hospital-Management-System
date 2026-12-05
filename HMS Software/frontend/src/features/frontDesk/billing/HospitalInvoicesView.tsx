@@ -37,6 +37,7 @@ import {
 } from '../../../utils/dateConstants';
 import { useToast } from '../../../context/ToastContext';
 import { queryClient, queryKeys } from '../../../queryClient';
+import { downloadThermalSalesSummaryPdf, fetchOverviewSalesSummary, printThermalSalesSummary, type OverviewEncounterType } from '../../../services/overviewSalesSummaryService';
 
 export type CareQueueFilter = 'ALL' | 'OPD' | 'ER' | 'OBS' | 'ADM' | 'CUSTOM';
 export type PayerFilter = 'ALL' | 'SELF_PAY' | 'PANEL';
@@ -54,6 +55,8 @@ interface HospitalInvoicesViewProps {
   recordFilter?: InvoiceRecordFilter;
   title?: string;
   subtitle?: string;
+  /** Enables the dedicated 80mm sales summary only for OPD/OBS/ER Overview pages. */
+  overviewEncounterType?: OverviewEncounterType;
 }
 
 /**
@@ -88,6 +91,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
   recordFilter,
   title = 'Hospital Invoices & Patient Queues',
   subtitle = 'Unified billing ledger across OPD, Emergency (ER), Observation (OBS), Inpatient Admissions (ADM), and Custom Billing.',
+  overviewEncounterType,
 }) => {
   // Determine initial queue
   const resolvedInitialQueue: CareQueueFilter = useMemo(() => {
@@ -109,6 +113,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
   const [isOutstandingOnly, setIsOutstandingOnly] = useState(outstandingOnly);
+  const [isSummaryLoading, setIsSummaryLoading] = useState(false);
 
   // Active modal — `openInvoiceAction` pre-selects which form the modal opens
   // into (Add Service / Refund) when triggered from a row's quick-action
@@ -322,6 +327,32 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
     const todayStr = formatDateISO(getHospitalCurrentDate());
     setStartDate(todayStr);
     setEndDate(todayStr);
+  };
+
+  const loadOverviewSummary = async () => {
+    if (!overviewEncounterType) return null;
+    setIsSummaryLoading(true);
+    try {
+      return await fetchOverviewSalesSummary({
+        preset: startDate && endDate ? 'custom' : 'today',
+        ...(startDate && endDate ? { fromDate: startDate, toDate: endDate } : {}),
+        encounterType: overviewEncounterType,
+        ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
+        ...(payerFilter !== 'ALL' ? { payerType: payerFilter } : {}),
+      });
+    } finally {
+      setIsSummaryLoading(false);
+    }
+  };
+
+  const handleOverviewSummaryPrint = async () => {
+    try { const summary = await loadOverviewSummary(); if (summary) printThermalSalesSummary(summary); }
+    catch (error: any) { toast.error(error?.message || 'Failed to load sales summary.'); }
+  };
+
+  const handleOverviewSummaryPdf = async () => {
+    try { const summary = await loadOverviewSummary(); if (summary) downloadThermalSalesSummaryPdf(summary); }
+    catch (error: any) { toast.error(error?.message || 'Failed to load sales summary.'); }
   };
 
   // Pharmacy-style pagination & export states
@@ -725,19 +756,21 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={overviewEncounterType ? handleOverviewSummaryPdf : () => window.print()}
+              disabled={isSummaryLoading}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#dc2626] hover:bg-[#b91c1c] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
-              title="Export as PDF via Print"
+              title={overviewEncounterType ? 'Download 80mm Sales Summary PDF' : 'Export as PDF via Print'}
             >
-              <FileText className="h-3.5 w-3.5" /> PDF
+              <FileText className="h-3.5 w-3.5" /> {overviewEncounterType ? 'Summary PDF' : 'PDF'}
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={overviewEncounterType ? handleOverviewSummaryPrint : () => window.print()}
+              disabled={isSummaryLoading}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
-              title="Print Table"
+              title={overviewEncounterType ? 'Print 80mm Sales Summary' : 'Print Table'}
             >
-              <Printer className="h-3.5 w-3.5" /> Print
+              <Printer className="h-3.5 w-3.5" /> {overviewEncounterType ? 'Summary Print' : 'Print'}
             </button>
           </div>
         </div>
@@ -778,7 +811,6 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
                 <th className="py-3 px-3.5 border-r border-slate-300 whitespace-nowrap">Service ID</th>
                 <th className="py-3 px-3.5 border-r border-slate-300 whitespace-nowrap"><button type="button" onClick={() => setSortDirection(d => d === 'asc' ? 'desc' : 'asc')} title="Sort by transaction date">Transaction Date {sortDirection === 'asc' ? '(oldest first)' : '(newest first)'}</button></th>
                 <th className="py-3 px-3.5 border-r border-slate-300 whitespace-nowrap">Patient</th>
-                <th className="py-3 px-3.5 border-r border-slate-300 whitespace-nowrap">Weight</th>
                 <th className="py-3 px-3.5 border-r border-slate-300 whitespace-nowrap">Source</th>
                 <th className="py-3 px-3.5 border-r border-slate-300 whitespace-nowrap">Department</th>
                 <th className="py-3 px-3.5 border-r border-slate-300 text-right whitespace-nowrap">Gross</th>
@@ -846,11 +878,6 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
                         {inv.patientPhone && <span className="text-slate-600">• {inv.patientPhone}</span>}
                         {inv.patientCnic && <span className="text-slate-600">• CNIC: {inv.patientCnic}</span>}
                       </div>
-                    </td>
-
-                    {/* Patient Weight */}
-                    <td className="py-2.5 px-3.5 border-r border-slate-200 whitespace-nowrap text-xs font-semibold text-slate-700">
-                      {inv.patientWeight == null || inv.patientWeight === '' ? '—' : `${inv.patientWeight} kg`}
                     </td>
 
                     {/* Source */}
@@ -957,7 +984,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
 
               {filteredInvoices.length === 0 && (
                 <tr>
-                  <td colSpan={15} className="py-16 text-center text-slate-500">
+                  <td colSpan={14} className="py-16 text-center text-slate-500">
                     <Receipt className="h-9 w-9 text-slate-300 mx-auto mb-2" />
                     <h4 className="text-sm font-semibold text-slate-800">No Invoices Found</h4>
                     <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">

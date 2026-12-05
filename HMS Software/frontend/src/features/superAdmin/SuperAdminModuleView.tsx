@@ -370,6 +370,7 @@ export const SuperAdminModuleView: React.FC<SuperAdminModuleViewProps> = ({
     return (
       <HospitalInvoicesView
         initialQueueFilter="OPD"
+        overviewEncounterType="OPD"
         title="OPD Overview"
         subtitle="Every OPD encounter billed by Front Desk — live invoice amounts, payment status, and collections."
       />
@@ -380,6 +381,7 @@ export const SuperAdminModuleView: React.FC<SuperAdminModuleViewProps> = ({
     return (
       <HospitalInvoicesView
         initialQueueFilter="OBS"
+        overviewEncounterType="OBSERVATION"
         title="Observation Overview"
         subtitle="Every Observation-bed encounter billed by Front Desk — live invoice amounts, payment status, and collections."
       />
@@ -390,6 +392,7 @@ export const SuperAdminModuleView: React.FC<SuperAdminModuleViewProps> = ({
     return (
       <HospitalInvoicesView
         initialQueueFilter="ER"
+        overviewEncounterType="EMERGENCY"
         title="Emergency Overview"
         subtitle="Every Emergency encounter billed by Front Desk — live invoice amounts, payment status, and collections."
       />

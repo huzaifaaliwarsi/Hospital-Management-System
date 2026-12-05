@@ -2,9 +2,9 @@
 
 ## Step 1 & Step 2 — Read-Only Audit Report
 
-**Status: COMPLETE. Implementation: NOT STARTED, as instructed.**
+**Status: IMPLEMENTED LOCALLY. Production deployment: NOT PERFORMED.**
 
-No application code, Prisma schema, migration, database, local data, or production VPS was changed. Only this report file was created/updated.
+The requested Step 1 and Step 2 implementation was completed in the local repository. No production VPS/database was accessed. No Prisma migration or historical financial data change was made.
 
 ## 1. Current Overview Sources
 
@@ -209,3 +209,90 @@ Frontend/print scenarios:
 
 Production VPS and production database were not accessed.
 
+
+## 12. Local Implementation Completed
+
+### Changed files
+
+Backend:
+- `HMS Software/backend/src/modules/reports/overviewSalesSummary.service.ts` — new timezone-aware OPD/OBS/ER financial aggregation.
+- `HMS Software/backend/src/modules/reports/frontdeskReports.schemas.ts` — new validated query schema.
+- `HMS Software/backend/src/modules/reports/reports.routes.ts` — registered `GET /api/v1/reports/overview-sales-summary`.
+- `HMS Software/backend/src/modules/reports/dashboard.controller.ts` — endpoint controller.
+
+Frontend:
+- `HMS Software/frontend/src/services/overviewSalesSummaryService.ts` — normalized API client, canonical 80mm HTML, isolated print, and compact jsPDF download.
+- `HMS Software/frontend/src/features/frontDesk/billing/HospitalInvoicesView.tsx` — Overview-only summary action; ordinary Front Desk invoice pages retain their existing table print/PDF actions.
+- `HMS Software/frontend/src/features/superAdmin/SuperAdminModuleView.tsx` — enables summary actions only for OPD, Observation, and Emergency Overview instances.
+
+### Implemented accounting behavior
+
+- Sales use invoices created in the selected hospital-local period.
+- VOID invoices are excluded from billed sales; a requested VOID status does not reintroduce void sales.
+- Collections/refunds use signed valid PaymentReceipt rows posted in the selected period.
+- Positive reversed receipts are excluded; negative refund receipts remain visible as refunds.
+- Outstanding uses invoices and valid receipts/remittances through the selected period end.
+- Gross, discount, and net are summed from non-Pharmacy InvoiceLineItem snapshots.
+- Net collections are signed receipt totals; they are not forced to equal net billed.
+- Panel receivables billed and realized panel remittances are returned separately.
+- Decimal arithmetic is used throughout the backend aggregation.
+- Reconciliation warnings are returned when non-Pharmacy line net differs from invoice total, including possible mixed Pharmacy/legacy lines.
+
+### Dynamic grouping and Pharmacy
+
+Each non-Pharmacy service line is grouped once by ServiceRate's canonical Department. Invoice Department is used only when service department is unavailable; otherwise the response uses an auditable Unclassified / legacy bucket. Department ownership and outsourced provider names are returned. Zero-activity departments are omitted.
+
+Pharmacy billing-source lines are excluded from OPD/OBS/ER hospital sales, collections eligibility, dynamic groups, and panel/outstanding calculations. Admission/IPD reporting remains out of scope.
+
+### Print and PDF
+
+Overview pages now show Summary PDF and Summary Print actions. The Summary Print action uses an isolated hidden iframe with 80mm print CSS; it does not print the dashboard/sidebar/table. Summary PDF uses the same normalized backend response and generates a variable-height 80mm jsPDF document. Both include hospital name, report title, period/timezone, encounter count, unique patients, dynamic groups, gross, discounts, net billed, refunds, net collections, payment methods/accounts, panel figures, outstanding, and footer.
+
+Existing Front Desk Hospital Invoices pages without `overviewEncounterType` are unchanged.
+
+### Filters and scope
+
+The action sends the active Overview encounter type, selected status, payer filter, and custom From/To date when both dates are selected. Without a custom range it requests the current hospital-local Today period. The API itself validates encounter type as OPD, OBSERVATION, or EMERGENCY and remains protected by the existing `reports:view` authorization middleware.
+
+### Verification results
+
+Passed:
+- Backend TypeScript typecheck.
+- Frontend TypeScript check (`npm run lint`).
+- Backend production build.
+- Frontend production build.
+- Prisma validate.
+- Prisma migrate status: local database schema up to date.
+- New route smoke check: unauthenticated request returned expected 401, confirming route registration and authorization.
+- Local backend restarted from the fresh build on port 4000.
+
+Focused legacy test command:
+- `queueTokenSystem.test.ts`: 9/9 passed.
+- `phase4_frontdesk.test.ts`: 21/26 passed.
+- Combined: 30/35 passed.
+- Five failures are existing appointment/walk-in tests caused by the local master Shift configuration having no applicable active shift at 19:01 Asia/Karachi; they fail before the new sales-summary aggregation is exercised. No new summary-specific automated fixture was added yet.
+
+### Remaining issues
+
+1. The full requested financial scenario matrix still needs database-backed fixtures for partial refunds, split payments, panel remittances, mixed Pharmacy lines, and cross-day receipts.
+2. The local test database's active shift coverage must be configured for the five pre-existing frontdesk tests; no test data was changed by this implementation.
+3. PDF and print use the same normalized response and values, but a physical 80mm printer and browser-specific PDF rendering still require manual verification.
+4. The current Overview date controls use blank dates as “Today” for summary actions; an explicit all-time summary was not introduced.
+5. Refunds remain intentionally unallocated to departments because current refund records have no service-line identity.
+6. Existing Overview list/table date filtering is not redesigned; the summary's accounting scope is explicitly server-defined.
+
+### Production readiness
+
+**Not ready for production deployment yet.** Before VPS rollout, run the complete scenario matrix against a production-like backup/staging copy, verify real HospitalProfile timezone and permissions, confirm Finance approval of invoice-date versus receipt-date policy, test an 80mm printer/PDF in supported browsers, review Pharmacy exclusion with Finance, and resolve the five pre-existing shift-coverage test failures. No production deployment was performed.
+
+## Small UI correction: remove extra Weight table column (2026-12-05)
+
+Status: COMPLETE for the requested frontend rendering change.
+
+- Changed only `HMS Software/frontend/src/features/frontDesk/billing/HospitalInvoicesView.tsx` and this report for this task. Existing unrelated working-tree changes were preserved.
+- Removed the Weight header and each invoice row's weight cell from the shared Hospital Invoices & Ledger Registry table. Shared Overview instances inherit this change.
+- Changed the empty-state span from 15 to 14. Static verification confirms 14 header columns, 14 row cells and 14 effective footer columns. The existing footer already spans 14 columns and needs no change; monetary totals now align with their headers.
+- Existing automatic table widths and horizontal/vertical overflow handling remain intact. No browser visual or responsive-device inspection was performed.
+- Registration, patient profile, invoice details, other medical weight fields, exports, filters, billing calculations, payment/refund flows and token logic were not changed. No backend, database, migration or production VPS action was performed for this correction.
+- Verification from `HMS Software/frontend`: `npm.cmd run lint` (`tsc --noEmit`) PASSED, exit 0; `npm.cmd run build` PASSED, exit 0 (2913 modules transformed). Vite reported a non-blocking large-chunk warning.
+- Static table check also confirmed no Weight label or patientWeight reference remains in the rendered table. Existing export weight data remains unchanged.

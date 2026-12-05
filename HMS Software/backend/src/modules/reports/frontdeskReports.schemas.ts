@@ -98,3 +98,10 @@ export const billingSummaryQuerySchema = dateRangeSchema.extend({
   departmentId: z.string().uuid().optional(),
 });
 export type BillingSummaryQuery = z.infer<typeof billingSummaryQuerySchema>;
+
+export const overviewSalesSummaryQuerySchema = dateRangeSchema.extend({
+  encounterType: z.enum(['OPD', 'OBSERVATION', 'EMERGENCY']),
+  status: z.enum(['UNPAID', 'PARTIALLY_PAID', 'PAID', 'VOID']).optional(),
+  payerType: z.enum(['SELF_PAY', 'PANEL']).optional(),
+});
+export type OverviewSalesSummaryQuery = z.infer<typeof overviewSalesSummaryQuerySchema>;
