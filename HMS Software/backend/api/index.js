@@ -47774,7 +47774,7 @@ var appointmentsService = {
         }
       },
       orderBy: { slotAt: "desc" },
-      take: 100
+      ...query.all === "true" ? {} : { take: 100 }
     });
   },
   async getAppointment(id) {
@@ -48130,7 +48130,8 @@ var listAppointmentsQuerySchema = external_exports.object({
   doctorStaffId: external_exports.string().uuid().optional(),
   date: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD").optional(),
   status: external_exports.enum(["DRAFT", "CONFIRMED", "CHECKED_IN", "COMPLETED", "RESCHEDULED", "CANCELLED", "NO_SHOW"]).optional(),
-  search: external_exports.string().optional()
+  search: external_exports.string().optional(),
+  all: external_exports.enum(["true"]).optional()
 });
 var updateAppointmentSchema = external_exports.object({
   slotAt: external_exports.coerce.date().optional(),
