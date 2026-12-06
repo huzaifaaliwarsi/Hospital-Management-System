@@ -38041,9 +38041,12 @@ async function generateQueueToken(encounterType, tx, targetDate) {
   }
   const record = await db.shiftQueueSequence.upsert({
     where: {
-      encounterType_shiftId_businessDate: {
+      // `shift_code` is the legacy-stable key. Rows created before the master
+      // Shift migration can have a null `shift_id`; using the newer shiftId
+      // key would miss those rows and collide on the existing shiftCode key.
+      encounterType_shiftCode_businessDate: {
         encounterType: normType,
-        shiftId: resolved.shift.id,
+        shiftCode: resolved.shift.code,
         businessDate: queueDate
       }
     },
@@ -38054,7 +38057,9 @@ async function generateQueueToken(encounterType, tx, targetDate) {
       businessDate: queueDate,
       lastSequence: 1
     },
-    update: { lastSequence: { increment: 1 } },
+    // Backfill the current master shift relation as part of the atomic
+    // counter update. This repairs legacy rows without rewriting tokens.
+    update: { lastSequence: { increment: 1 }, shiftId: resolved.shift.id },
     select: { lastSequence: true }
   });
   const sequence = record.lastSequence;
@@ -56961,7 +56966,7 @@ var frontdeskReportsService = {
           occurredAt: r.createdAt,
           patient: patientDisplayName(r),
           payer: r.panelPatient ? "Panel" : "Self-Pay",
-          department: query.departmentId ? depts.find((d) => d.toLowerCase().includes("lab")) || depts[0] || "Hospital Department" : depts.length > 0 ? depts.join(", ") : "Hospital Department",
+          department: query.departmentId ? depts.find((d) => d.toLowerCase().includes("lab")) || depts[0] || "" : depts.length > 0 ? depts.join(", ") : "",
           doctor: doctorName,
           visitType: visitLabel,
           encounterType: r.encounterType || (r.sourceType === "ADMISSION" ? "ADMISSION" : "OPD"),
@@ -57048,7 +57053,7 @@ var frontdeskReportsService = {
         createdAt: r.createdAt,
         patient: patientDisplayName(r),
         sourceType: r.sourceType,
-        department: deptId ? depts.find((d) => d.toLowerCase().includes("lab")) || depts[0] || "Hospital Department" : depts.length > 0 ? depts.join(", ") : "Hospital Department",
+        department: deptId ? depts.find((d) => d.toLowerCase().includes("lab")) || depts[0] || "" : depts.length > 0 ? depts.join(", ") : "",
         gross: rowGross,
         discount: rowDiscount,
         net: rowNet,
@@ -57143,7 +57148,7 @@ var frontdeskReportsService = {
         invoiceNumber: r.invoiceNumber,
         createdAt: r.createdAt,
         patient: patientDisplayName(r),
-        department: (deptId ? r.lines.find((l) => l.serviceRate?.department?.id === deptId)?.serviceRate?.department?.name : void 0) ?? r.department?.name ?? "Hospital Department",
+        department: (deptId ? r.lines.find((l) => l.serviceRate?.department?.id === deptId)?.serviceRate?.department?.name : void 0) ?? r.department?.name ?? "",
         gross: scoped(r.subtotal, "lineNet"),
         net: scoped(r.total, "lineNet"),
         paid: scoped(r.paidTotal, "patientShare").plus(scoped(r.balance.panelPaid, "panelReceivable")),
@@ -57293,7 +57298,7 @@ var frontdeskReportsService = {
           continue;
         }
       }
-      const dept = r.serviceRate?.department?.name || r.hospitalInvoice.department?.name || "Hospital Department";
+      const dept = r.serviceRate?.department?.name || r.hospitalInvoice.department?.name || "";
       const serviceName = r.descriptionSnapshot ?? r.serviceRate?.name ?? r.billingSource ?? "Service";
       const key = `${dept}::${serviceName}`;
       let bucket = byKey.get(key);

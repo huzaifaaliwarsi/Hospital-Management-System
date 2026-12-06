@@ -97,7 +97,9 @@ async function readReport(query: SummaryQuery, db: Prisma.TransactionClient) {
         for (const line of hospitalLines) {
           const d = hospitalServiceDepartment(line, inv) as Invoice['department'];
           const key = d?.id ?? 'unclassified';
-          const row = groups.get(key) ?? { key, label: d?.name ?? 'Unclassified / legacy', departmentId: d?.id ?? null, ownership: d?.fulfillmentOwnership ?? null, providerName: d?.outsourcedProvider?.name ?? null, grossSale: zero(), discounts: zero(), netSale: zero() };
+          // A missing department is a valid state for core OPD/OBS/ER services.
+          // Keep the financial group, but never fabricate a display department.
+          const row = groups.get(key) ?? { key, label: d?.name ?? '', departmentId: d?.id ?? null, ownership: d?.fulfillmentOwnership ?? null, providerName: d?.outsourcedProvider?.name ?? null, grossSale: zero(), discounts: zero(), netSale: zero() };
           row.grossSale = row.grossSale.plus(line.lineGross); row.discounts = row.discounts.plus(line.discountAmount); row.netSale = row.netSale.plus(line.lineNet); groups.set(key, row);
           gross = gross.plus(line.lineGross); discounts = discounts.plus(line.discountAmount); net = net.plus(line.lineNet);
         }

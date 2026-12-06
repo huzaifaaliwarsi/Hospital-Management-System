@@ -55,9 +55,17 @@ test('thermal slip is concise and omits accounting warnings and zero details', (
   const text = salesSummaryRows(d).map(row => row.label).join('\n');
   assert.ok(text.includes('Encounters'));
   assert.ok(text.includes('Net Collections'));
-  for (const removed of ['RECONCILIATION NOTES', 'historical as-of warning', 'Uninvoiced Advances', 'Discount', 'Refund', 'Outstanding', 'Panel Billed', 'Panel Realized']) {
+  for (const removed of ['RECONCILIATION NOTES', 'historical as-of warning', 'Uninvoiced Advances', 'Discounts', 'Refunds', 'Outstanding', 'Panel Billed', 'Panel Realized']) {
     assert.ok(!text.includes(removed), removed);
   }
+  assert.ok(text.includes('Period'));
+  assert.ok(text.includes('Gross Billed'));
+  assert.ok(!text.includes('Unclassified'));
+  assert.ok(!text.includes('No billed services'));
+  assert.ok(!text.includes('Net Collections (posted)'));
+  assert.ok(!text.includes('Outstanding (as of end)'));
+  const emptyDepartmentLabels = salesSummaryRows(summaryFixture(0)).map(row => row.label);
+  assert.equal(emptyDepartmentLabels[emptyDepartmentLabels.indexOf('Patients') + 1], 'Gross Billed');
 });
 test('configured optional footer appears in both normalized outputs', () => {
   const d = summaryFixture();

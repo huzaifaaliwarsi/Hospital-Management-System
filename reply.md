@@ -218,3 +218,18 @@ Remove the `|| 'PICU'` display fallback and render an empty value when no depart
 Implemented the minimal local correction requested. `HospitalInvoicesView.tsx` now renders `inv.departmentName || ''`; the literal `PICU` fallback is gone. Related invoice/detail and billing mappings now preserve actual API department names and return an empty string when the relation is null: `invoiceService.ts`, `InvoiceDetailModal.tsx`, `panelBillingService.ts`, `admissionBillingService.ts`, and `admissionService.ts`. Front Desk report rows in `backend/src/modules/reports/frontdeskReports.service.ts` no longer substitute `Hospital Department`; null department relations export as blank. OPD/OBS/ER core service null department behavior and all assignment/financial logic remain unchanged. The historical outsourced Lab → Pharmacy links were not modified.
 
 Verification: exact `PICU` search in affected invoice/billing mappings returned no runtime fallback; backend `npm run typecheck`, frontend `npm run lint`, and frontend `npm run build` passed. The build retained existing bundle-size/dynamic-import warnings. No database records, migrations, production systems, receipts, tokens or posting logic were changed.
+
+## Compact OPD/OBS/ER thermal sales summary follow-up (06-Dec-2026)
+
+- **Files changed:** `HMS Software/frontend/src/services/overviewSalesSummaryService.ts`, `HMS Software/backend/src/modules/reports/overviewSalesSummary.service.ts`, and `HMS Software/frontend/src/__tests__/overview-summary.test.ts`.
+- **Layout:** The normalized 80mm Print/PDF model now uses one-line `Period`, `Encounters`, `Patients`, `Gross Billed`, `Discounts`, `Net Billed`, `Refunds`, `Net Collections`, and `Outstanding` labels. Verbose `(posted)` / `(as of end)` wording and the empty-state `No billed services` line were removed. Existing receipt-compatible monospace styling, aligned amounts, dynamic height and 80mm width remain shared by browser Print and PDF.
+- **Departments:** Only rows with a real `departmentId` and database/API department name are rendered under the compact `DEPARTMENTS` heading. Department-less OPD/OBS/ER core services now show no fabricated/legacy department row; financial rows begin directly with `Gross Billed`. No hospital branding or business values were hardcoded, and no financial posting logic or records were changed.
+- **Verification:** Focused thermal tests **9/9 passed** (0, 2 and 80 department cases, Print/PDF parity, escaping and zero suppression). Chrome browser check passed: isolated iframe print, application UI excluded, values matched, usable width ~279.7px. Frontend `npm run lint` and `npm run build` passed; backend `npx tsc --noEmit` passed. Build output retained only existing bundle-size/dynamic-import warnings. Live authenticated OPD/OBS/ER preview against every filter combination remains outside this local fixture verification.
+
+### PDF separator parity follow-up
+
+The 80mm jsPDF renderer now draws the same dashed section separators used by browser Print (`DEPARTMENTS`, `Net Billed`, `Net Collections`, and `PAYMENTS` headings), with matching compact courier hierarchy for hospital/title/section rows. The normalized rows and amounts remain unchanged, so OPD, OBS and ER PDF/Print values stay identical. Thermal parity tests remained **9/9 passed** and frontend TypeScript lint passed. No records or financial posting logic were changed.
+
+### Hospital-name overflow correction
+
+Long configured hospital names are now measured using their actual 13pt PDF header font, wrapped to the 72mm content area, and centered line-by-line. Report titles use the same bounded centered treatment, preventing branding text from extending outside the 80mm paper. Focused thermal tests and frontend typecheck passed again.
