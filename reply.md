@@ -61,3 +61,38 @@ Date: 06-Dec-2026. Local HMS only. **PARTIAL / production NO-GO.** This is the s
 - Prior full backend suite: 604 passed, 32 failed, 29 skipped before this batch; it was not rerun or resolved here.
 
 **Production readiness: NO-GO.** No Step 3 action has completed the required live document-level, financial and permission verification. Remaining portal paths must be corrected and verified before completion.
+
+## OPD / OBS / ER 80mm Sales Summary correction (06-Dec-2026)
+
+**Scope:** Existing Super Admin/Admin OPD, Observation and Emergency Overview summary only. Existing HMS-wide Step 3 export paths remain separate. No posting or historical business records were changed.
+
+### Root causes and corrections
+
+- `frontend/src/services/overviewSalesSummaryService.ts` previously printed backend reconciliation warnings, a long accounting-method paragraph, unallocated advance detail and zero-value rows directly on the thermal slip. The normalized Print/PDF row model is now a compact hospital/title/date header, counts, dynamically billed departments, key financial amounts, and nonzero payment/panel details. Backend `reconciliation.warnings` remain in the read-side response. A nonzero line-net reconciliation difference blocks Print/PDF with an actionable toast in `HospitalInvoicesView.tsx`.
+- The Overview date filter previously used each transaction row's posting timestamp, while billed sales were grouped by invoice creation date. For the six Overview instances, the visible cohort now filters by the hospital-local invoice creation date. The summary sends unique IDs from the full filtered invoice array to a new management-authorized, read-only POST `/reports/overview-sales-summary/cohort` route. This supports search, status, payer and outstanding-only selections without silently dropping them. Backend encounter/date rules and management authorization still apply; payer/status/search/outstanding selections are carried by the exact displayed invoice-ID cohort. Associated receipt/refund/remittance activity is limited to the selected invoices and selected posting period, with outstanding as of its end. Unlinked appointment advances are excluded from this invoice-cohort mode. The old GET endpoint is preserved for other callers/tests.
+- Before the summary request, the invoice list refetches. If its data changed, the export blocks and asks the user to review the refreshed Overview. The selected IDs are de-duplicated, and an oversized selection blocks rather than truncates. Today and inclusive custom ranges continue to use the configured hospital timezone.
+- Backend `HospitalProfile` supplies optional hospital name/logo, configured currency and a recognized configured footer text (`footerText`, `text` or `message`) when present. The presentation omits a missing name or unsupported logo instead of inventing values. Browser Print uses the existing Payment Receipt font stack, 74mm content width, compact spacing and dashed section rules. PDF and Print use the same rows and amounts. The browser print page height is measured after font layout, preventing an extra blank page.
+
+### Changed files for this focused correction
+
+- Backend: `src/modules/reports/overviewSalesSummary.service.ts`, `frontdeskReports.schemas.ts`, `reports.routes.ts`, `dashboard.controller.ts`, `tests/overviewSalesSummary.test.ts`, `tests/overviewSalesSummary.database.test.ts`, generated `api/index.js`.
+- Frontend: `src/features/frontDesk/billing/HospitalInvoicesView.tsx`, `src/services/overviewSalesSummaryService.ts`, `src/__tests__/overview-summary.fixture.ts`, `overview-summary.test.ts`, `overview-summary.browser-fixture.ts`, `run-overview-summary-browser.mjs`.
+- Evidence: `frontend/tmp/pdfs/thermal-summary-compact-pdf.pdf`, `thermal-summary-compact-print.pdf`, `thermal-summary-compact-print.png` (isolated synthetic test fixture only; no patient data).
+
+### Verification actually completed
+
+- Backend overview route/range/authorization tests: 15 passed. POST cohort validation and management-role gate included.
+- Local PostgreSQL **read-only** test: OPD/OBS/ER canonical department and method sums reconciled; selected-ID cohort invoice counts matched existing selected non-VOID hospital invoices (local eligible counts: OPD 2, OBS 3, ER 0 at verification time); invoice/receipt/shift/remittance record counts unchanged. The rollback-fixture test was intentionally skipped.
+- Thermal frontend tests: 9 passed, including zero departments, long 80-department pagination, matching Print/PDF amounts, concise zero suppression, escaping and date-key behavior.
+- Chrome isolated print test: passed (app sidebar/navigation excluded; rows/amounts matched; 74mm content width about 279.7px; one-page print PDF assertion). Generated browser PDF and jsPDF fixture PDF each had one page at 80mm width after the page-height fix. Visual screenshot reviewed.
+- Existing backend thermal receipt tests: 6 passed. Backend/frontend typechecks and builds passed.
+
+### Limits and readiness
+
+The local database test was a read-only selection and did not exercise an authenticated browser session with all combinations of search, status, payer and outstanding-only filters. The PDF uses jsPDF Courier while browser Print uses the Payment Receipt font stack; exact glyph-by-glyph font parity, especially Urdu PDF embedding, is not certified. The jsPDF binary was checked for 80mm page bounds, content commands and one-page output, but Chrome PDF-viewer screenshot was blank, so a direct visual review of that PDF remains pending. The local profile had no configured footer; an isolated fixture verified optional footer parity in Print/PDF. The optional configured logo was absent from the visual fixture. Historical as-of reconstruction limits remain in backend warnings and are intentionally absent from the thermal slip. **Do not treat this as unconditional production financial sign-off.**
+
+**Current handoff status:** Work was stopped at the user's request. The final backend and frontend builds both exited successfully (code 0); the frontend build reported existing bundle-size/dynamic-import warnings. The generated TypeScript build cache was restored, leaving the source changes, this report and three synthetic document-evidence files in the working tree. No deployment was performed. Authenticated browser filter-combination checks, direct jsPDF visual inspection and Urdu/font parity remain pending; Step 3 system-wide export completion also remains pending.
+
+### Thermal print size follow-up
+
+At the user's request, the sales summary browser Print page now matches the existing HMS Payment Receipt paper geometry: 80mm paper, zero page margin, and a centered 76mm body with 1mm side padding (74mm usable content). The measured print page height remains dynamic. The PDF remains 80mm wide. The nine focused summary tests passed again; the Chrome iframe print check passed with application UI excluded, matching values, approximately 279.7px usable width, and a one-page browser PDF. Fresh synthetic PDF/PNG evidence was copied to the three `thermal-summary-compact-*` files above. This follow-up changes only the summary print layout; the Payment Receipt component is unchanged.

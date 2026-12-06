@@ -259,7 +259,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
       if (payerFilter === 'PANEL' && inv.payerType !== 'Corporate / Panel') return false;
 
       // 5. Custom Date Range filter
-      const invDateStr = getLocalDateString(inv.transactionAtIso || inv.createdAtIso);
+      const invDateStr = getLocalDateString(overviewEncounterType ? inv.createdAtIso : (inv.transactionAtIso || inv.createdAtIso));
       if (overviewEncounterType && (startDate || endDate) && !invDateStr) return false;
       if (startDate && invDateStr && invDateStr < startDate) return false;
       if (endDate && invDateStr && invDateStr > endDate) return false;
@@ -343,15 +343,26 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
     const expectedQueue = overviewEncounterType === 'OBSERVATION' ? 'OBS' : overviewEncounterType === 'EMERGENCY' ? 'ER' : 'OPD';
     if (activeQueue !== expectedQueue) throw new Error(`Select the ${expectedQueue} queue to generate this Overview summary.`);
     const dateParams = overviewDateParams(startDate, endDate);
-    if (searchTerm.trim() || isOutstandingOnly) throw new Error('Clear search and Outstanding-only filters before generating the full financial summary.');
+    const latest = await invoiceQuery.refetch();
+    if (latest.error) throw latest.error;
+    if (JSON.stringify(latest.data || []) !== JSON.stringify(invoices)) {
+      throw new Error('Invoice data changed. Review the refreshed Overview and retry the summary.');
+    }
+    const invoiceIds = [...new Set(filteredInvoices.map(row => row.id))];
+    if (invoiceIds.length > 10000) throw new Error('Too many matching invoices for one thermal summary. Narrow the filters.');
     setIsSummaryLoading(true);
     try {
-      return await fetchOverviewSalesSummary({
+      const summary = await fetchOverviewSalesSummary({
         ...dateParams,
         encounterType: overviewEncounterType,
         ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
         ...(payerFilter !== 'ALL' ? { payerType: payerFilter } : {}),
+        invoiceIds,
       });
+      if (Math.abs(summary.reconciliation.lineNetDifference) > 0.005) {
+        throw new Error('Sales summary cannot be printed because invoice lines do not reconcile. Review the report first.');
+      }
+      return summary;
     } finally {
       setIsSummaryLoading(false);
     }
