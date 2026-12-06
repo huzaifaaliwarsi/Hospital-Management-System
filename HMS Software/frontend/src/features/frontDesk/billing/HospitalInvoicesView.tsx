@@ -882,7 +882,7 @@ export const HospitalInvoicesView: React.FC<HospitalInvoicesViewProps> = ({
 
                     {/* Department */}
                     <td className="py-2.5 px-3.5 border-r border-slate-200 whitespace-nowrap text-xs text-slate-700">
-                      {inv.departmentName || 'PICU'}
+                      {inv.departmentName || ''}
                     </td>
 
                     {/* Gross */}

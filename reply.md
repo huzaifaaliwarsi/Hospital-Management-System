@@ -91,6 +91,66 @@ Date: 06-Dec-2026. Local HMS only. **PARTIAL / production NO-GO.** This is the s
 
 The local database test was a read-only selection and did not exercise an authenticated browser session with all combinations of search, status, payer and outstanding-only filters. The PDF uses jsPDF Courier while browser Print uses the Payment Receipt font stack; exact glyph-by-glyph font parity, especially Urdu PDF embedding, is not certified. The jsPDF binary was checked for 80mm page bounds, content commands and one-page output, but Chrome PDF-viewer screenshot was blank, so a direct visual review of that PDF remains pending. The local profile had no configured footer; an isolated fixture verified optional footer parity in Print/PDF. The optional configured logo was absent from the visual fixture. Historical as-of reconstruction limits remain in backend warnings and are intentionally absent from the thermal slip. **Do not treat this as unconditional production financial sign-off.**
 
+## OPD / OBSV / ER verification-only pass (06-Dec-2026)
+
+No application or financial business logic was changed in this pass. Tests ran against the local PostgreSQL database only; the rollback fixture was transaction-scoped and the existing-ledger check enforced a read-only transaction.
+
+### Database-backed expected vs returned results
+
+The rollback fixture ran the same matrix separately for `OPD`, `OBSERVATION` (OBSV) and `EMERGENCY` (ER). Each encounter type returned the same expected canonical values:
+
+| Check | Expected | Returned | Result |
+|---|---:|---:|---|
+| Selected 2040-06-02 invoice count | 4 | 4 | PASS |
+| Selected gross billed | 465.00 | 465.00 | PASS |
+| Selected discounts | 55.00 | 55.00 | PASS |
+| Selected net billed | 410.00 | 410.00 | PASS |
+| Selected net posted collections | 220.00 | 220.00 | PASS |
+| Selected refunds | 120.00 | 120.00 | PASS |
+| Selected outstanding | 190.00 | 190.00 | PASS |
+| Selected panel billed | 0.00 | 0.00 | PASS |
+| Selected panel realized | 20.00 | 20.00 | PASS |
+| Line department net sum minus report net | 0.00 | 0.00 | PASS |
+| Cash method | 170.00 | 170.00 | PASS |
+| Online method | 50.00 | 50.00 | PASS |
+| Overall outstanding | 260.00 | 260.00 | PASS |
+| Overall panel outstanding | 30.00 | 30.00 | PASS |
+
+The fixture also passed void invoices, reversed/negative receipts, cross-day collections and refunds, panel remittances, mixed Pharmacy/Hospital lines (Pharmacy excluded), empty periods, multiple invoices for one patient, dynamically linked outsourced departments/providers, partial payments, and cents-level amounts. OPD, OBSV and ER each completed the same assertions. All fixture rows were rolled back.
+
+### Filter and security matrix
+
+| Filter / condition | OPD | OBSV | ER | Result |
+|---|---:|---:|---:|---|
+| Today in hospital timezone | PASS | PASS | PASS | Exact local-day cohort |
+| Custom single-day range | PASS | PASS | PASS | Inclusive date bounds |
+| Cross-day posting activity | PASS | PASS | PASS | Posting date/as-of rules preserved |
+| Status = VOID | PASS | PASS | PASS | Billing excluded; refund behavior retained |
+| Payer = PANEL | PASS | PASS | PASS | Patient collections and outstanding isolated |
+| Empty period | PASS | PASS | PASS | Zero records and zero outstanding |
+| Pharmacy exclusion | PASS | PASS | PASS | Pharmacy lines omitted from hospital breakdown |
+| Multiple invoices per patient | PASS | PASS | PASS | Invoice count and distinct patient count separate |
+| Outsourced department | PASS | PASS | PASS | Dynamic department/provider label and amount |
+| Admin/Super Admin authorization | PASS | PASS | PASS | Route/schema tests passed |
+| Other role / missing user denial | PASS | PASS | PASS | 403/authorization denial tests passed |
+
+### PDF and browser Print verification
+
+- Frontend thermal document tests: **9/9 passed**. PDF and Print use the same normalized rows, labels and amounts; zero-value detail suppression, long dynamic department wrapping, one-page bounds and configured footer parity passed.
+- Local Chrome isolated browser check: **PASS**. Print was routed through an isolated document, application UI was absent, values matched, content width measured about 279.7px (74mm usable content on 80mm paper), and the browser PDF remained one page.
+- The browser document check uses the normalized thermal fixture rather than an authenticated live portal session. Direct authenticated UI triggering for all OPD, OBSV and ER filter combinations was not completed. Exact Urdu glyph parity in jsPDF remains uncertified.
+
+### Tests and readiness
+
+- Backend overview route/range/security tests: **15 passed**.
+- Local PostgreSQL rollback/read-only tests: **2 passed**.
+- Combined backend targeted result: **17/17 passed**.
+- Frontend thermal tests: **9/9 passed**.
+- Backend `npm run typecheck`: **PASS**.
+- Frontend `npm run lint`: **PASS**.
+
+No patient, invoice, payment, refund, shift, pharmacy or ledger records remained changed; generated test artifacts were restored after verification. **Production readiness: NO-GO for unconditional release.** Financial reconciliation and read-only safety passed, but authenticated browser verification for every live filter combination, direct visual inspection of the jsPDF PDF, and certified Urdu/font parity remain blockers.
+
 **Current handoff status:** Work was stopped at the user's request. The final backend and frontend builds both exited successfully (code 0); the frontend build reported existing bundle-size/dynamic-import warnings. The generated TypeScript build cache was restored, leaving the source changes, this report and three synthetic document-evidence files in the working tree. No deployment was performed. Authenticated browser filter-combination checks, direct jsPDF visual inspection and Urdu/font parity remain pending; Step 3 system-wide export completion also remains pending.
 
 ## Super Admin management PDF/Print targeted pass
@@ -102,3 +162,59 @@ The local database test was a read-only selection and did not exercise an authen
 ### Thermal print size follow-up
 
 At the user's request, the sales summary browser Print page now matches the existing HMS Payment Receipt paper geometry: 80mm paper, zero page margin, and a centered 76mm body with 1mm side padding (74mm usable content). The measured print page height remains dynamic. The PDF remains 80mm wide. The nine focused summary tests passed again; the Chrome iframe print check passed with application UI excluded, matching values, approximately 279.7px usable width, and a one-page browser PDF. Fresh synthetic PDF/PNG evidence was copied to the three `thermal-summary-compact-*` files above. This follow-up changes only the summary print layout; the Payment Receipt component is unchanged.
+
+## PICU department mapping read-only audit (06-Dec-2026)
+
+### Verified root cause
+
+`PICU` is hardcoded in the Hospital Invoices table UI at `frontend/src/features/frontDesk/billing/HospitalInvoicesView.tsx:885`:
+
+```tsx
+{inv.departmentName || 'PICU'}
+```
+
+The fallback is shown whenever the API supplies an empty department name. It is not read from a department record and is not a valid fallback under the hospital data rules.
+
+### Frontend → API → Prisma trace
+
+- The table receives `InvoiceSummary` from `fetchInvoicesOptions()` in `frontend/src/services/invoiceService.ts`.
+- `toInvoiceSummary()` maps only `raw.department?.name` to `departmentName`; a null API relation becomes `''`.
+- `GET /invoices` is handled by `backend/src/modules/frontdesk/invoices.service.ts:listInvoices()`. Its list projection includes `department: { id, name, code }`, but list line rows only include `lineNet` and `quantity`, so the invoice table does not receive line-level service departments.
+- Prisma `HospitalInvoice.departmentId` is nullable and related to `Department`. `InvoiceLineItem.serviceRate.departmentId` is separately nullable and related to `Department`; they are not interchangeable.
+- Detail/receipt endpoints include the invoice department, appointment/admission department, and service-rate departments. The list table currently displays only the invoice-header department and then applies the hardcoded PICU fallback.
+
+### Actual local database values
+
+The read-only local Prisma query returned exactly one department: `Pharmacy` (`DEP-0001`, active). There is no persisted `PICU` department in the current local database.
+
+The current OPD/OBSERVATION records have `HospitalInvoice.departmentId = null`. Their default service lines also have `ServiceRate.departmentId = null`:
+
+- OPD service `SRV-0001` / `OPD`: default encounter service, department null.
+- OBS service `SRV-0002` / `OBS`: default encounter service, department null.
+- ER service `SRV-0003` / `ER`: default encounter service, department null (no current ER invoice was present in the inspected sample).
+
+The local API projection therefore returns `department: null` for these invoices, and the frontend converts that to an empty string. The visible `PICU` value is produced only by the UI fallback.
+
+Three historical mixed invoices also contain an actual persisted inconsistency: `Lab test` lines marked `OUTSOURCED_SERVICE` point through `ServiceRate.departmentId` to the `Pharmacy` department. This is database data, not the PICU fallback. It affects the mixed-line department allocation and requires a separate controlled data correction decision; this audit did not modify it.
+
+### Default mapping and service design
+
+Backend `serviceClassification.ts` explicitly treats OPD/OBSERVATION/EMERGENCY defaults as department-less core encounter services. `setup.service.ts:updateServiceRate()` rejects assigning a department to those defaults. `invoices.service.ts:createEncounter()` stores the submitted `body.departmentId` or null; adding a later service line may set the invoice header from that service's department only when the header is still null. `WalkInIntakeView.tsx` can select a real doctor/service department when one exists, but no code assigns the literal PICU. The only exact PICU occurrence relevant to this screen is the UI fallback; other PICU strings are ward-type/template/dashboard content.
+
+### Impact on reports and documents
+
+- **Hospital Invoices table:** displays false `PICU` for every invoice whose header department is empty.
+- **Services & Rates:** blank OPD/OBS/ER Department cells are consistent with the persisted core-service rule, not evidence of a PICU mapping.
+- **Departments page:** showing only Pharmacy reflects the actual local department table, not a stale UI-only list in this trace.
+- **OPD/OBS/ER Sales Summary:** does not use the PICU UI fallback. Core lines with no invoice/service department are grouped as `Unclassified / legacy`; mixed outsourced lines currently linked to Pharmacy are grouped under Pharmacy. Pharmacy exclusion only removes lines whose `billingSource` is `PHARMACY`, so the incorrectly classified outsourced Lab rows can affect department breakdowns and allocated collections.
+- **Receipts and backend reports:** use persisted invoice/service/appointment/admission relations and do not contain the PICU literal. Any invoice-list export that reuses the UI's displayed department value can inherit the same false label; line-aware reports can instead expose the persisted Pharmacy inconsistency.
+
+### Minimal safe correction recommendation (not implemented)
+
+Remove the `|| 'PICU'` display fallback and render an empty value when no department is assigned. Keep invoice-header department and billed service departments separate in detail/report views, with an explicit `Unassigned`/blank label only where the report contract allows it. Do not backfill historical department IDs automatically. Separately review the three persisted `OUTSOURCED_SERVICE → Pharmacy` service-rate links with an authorized data owner before any correction. No code, database, migration, or production changes were made during this audit.
+
+## Hardcoded department fallback fix (06-Dec-2026)
+
+Implemented the minimal local correction requested. `HospitalInvoicesView.tsx` now renders `inv.departmentName || ''`; the literal `PICU` fallback is gone. Related invoice/detail and billing mappings now preserve actual API department names and return an empty string when the relation is null: `invoiceService.ts`, `InvoiceDetailModal.tsx`, `panelBillingService.ts`, `admissionBillingService.ts`, and `admissionService.ts`. Front Desk report rows in `backend/src/modules/reports/frontdeskReports.service.ts` no longer substitute `Hospital Department`; null department relations export as blank. OPD/OBS/ER core service null department behavior and all assignment/financial logic remain unchanged. The historical outsourced Lab → Pharmacy links were not modified.
+
+Verification: exact `PICU` search in affected invoice/billing mappings returned no runtime fallback; backend `npm run typecheck`, frontend `npm run lint`, and frontend `npm run build` passed. The build retained existing bundle-size/dynamic-import warnings. No database records, migrations, production systems, receipts, tokens or posting logic were changed.
